@@ -177,6 +177,34 @@ t("감지 기록 파일", fs.existsSync(path.join(PROJ, "data", "auto_kakao.json
     r = say("확인님", "/내프로필", "H5", "오토2프프");
     t("/내프로필", r.indexOf("종류 값: 2 (닉네임 프로필)") !== -1 && r.indexOf("안내 안 받는 종류") !== -1, r);
     t("/감지 에 사진 경로", say("x", "/감지", "HX", "오토2프프").indexOf("프로필 안내 사진: /sdcard/Pictures/안내2.png") !== -1);
+
+    // 플러그인 방으로 못 보내면 그 방 메시지 방(StarLight room.sendMedia)으로 한 번 더 (2026-12-01, 멱살반2 에서 사진이 안 갔다)
+    const badRoom = (name, how) => ({ name, customName: null, isOpenChat: true,
+        send: (m) => { sent.push(name + "|" + m); return true; },
+        sendMedia: how === "throw" ? () => { throw new Error("못 보냄"); } : () => Promise.resolve({ error: "share failed" }),
+        getMembers: () => jl(members) });
+    const bj = (m, rname, how) => { sent = []; roomMedia = []; main.onKakaoMemberJoined({ room: badRoom(rname, how), members: jl([m]) }); return sent.join("\n"); };
+    r = bj(PU(60, "새멱살", 16), "[오차율 계산봇]", "err");
+    await flush();
+    t("플러그인 실패 + 메시지 방 모름 → 글은 감", r.indexOf("새멱살님, 오픈프로필로") !== -1 && roomMedia.length === 0, r);
+    r = say("x", "/감지", "HX", "[오차율 계산봇]");
+    t("/감지 에 이 방 실패 이유", r.indexOf("이 방 마지막 보내기:") !== -1 && r.indexOf("share failed") !== -1 && r.indexOf("대신 보낼 메시지 방이 없어요") !== -1, r);
+    roomMedia = [];
+    bj(PU(61, "또멱살", 16), "멱살반2", "err");
+    await flush();
+    t("플러그인 실패 → 메시지 방으로 보냄", roomMedia.join() === "멱살반2|/sdcard/Pictures/안내2.png", roomMedia);
+    t("/감지 에 메시지 방으로 보냄", say("x", "/감지", "HX", "멱살반2").indexOf("보냄 ✅ (메시지 방으로") !== -1);
+    roomMedia = [];
+    bj(PU(62, "던짐", 16), "멱살반2", "throw");
+    await flush();
+    t("플러그인 sendMedia 가 터져도 메시지 방으로", roomMedia.join() === "멱살반2|/sdcard/Pictures/안내2.png", roomMedia);
+    t("다른 방 결과는 따로", say("x", "/감지", "HX", "오토2프프").indexOf("메시지 방으로") === -1);
+    t("/프로필사진 시험 은 관리자만", say("철수", "/프로필사진 시험", "H1", "멱살반2") === "");
+    roomMedia = [];
+    r = say("후파", "/프로필사진 시험", "H1", "멱살반2");
+    await flush();
+    t("/프로필사진 시험 — 바로 보내 봄", r.indexOf("이 방에 안내 사진을 보내 볼게요") !== -1 && roomMedia.length === 1 &&
+        sent.join().indexOf("안내 사진 보냄 ✅") !== -1, [r, sent, roomMedia]);
 }
 
 // ── 5. /내정보 ──

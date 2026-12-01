@@ -6,15 +6,18 @@
 //    1 = 카카오톡 기본 프로필, 2 = 닉네임 프로필, 16 = 오픈프로필 → 오픈프로필(KW_OPEN_PROFILE)일 때만 안내한다
 //    (2026-11-21 사용자: 닉네임 프로필(2)은 괜찮다 — 예전엔 1 이 아니면 다 안내했다).
 //    값을 모를 때(DB 에 아직 없음)는 아무 말도 안 한다. /내프로필 로 실제 값을 확인할 수 있다
-//  - 사진은 StarLight 의 room.sendMedia(폰 경로) — 카톡 공유 화면을 거쳐 보낸다("다른 앱 위에 표시" 필요).
-//    경로는 /프로필사진 경로 (관리자)로 바꾸고, 사진을 못 보내도 안내 글은 간다
+//  - 사진은 카톡 DB 플러그인 방(입장 이벤트의 room)의 sendMedia(폰 경로) — 카톡 공유 화면을 거쳐 보낸다("다른 앱 위에 표시" 필요).
+//    그게 안 되면(없음·오류·실패 결과) 그 방에서 받은 마지막 메시지의 replier.sendMedia(StarLight 메시지 방 — 확장업데이트 사진과 같은 길)로
+//    한 번 더 보낸다 (2026-12-01, 사용자: 멱살반2 에서 사진이 안 갔다). 결과는 방마다 남겨 /감지 에 보인다.
+//    경로는 /프로필사진 경로 (관리자)로 바꾸고, /프로필사진 시험 (관리자)으로 그 방에 바로 보내 본다. 사진을 못 보내도 안내 글은 간다
 //  - /감지 프로필 끄기·켜기 (관리자)로 방마다 끈다
 
 KW_KINDS["프로필"] = "profile";
 var KW_OPEN_PROFILE = [16];
 var KW_PROFILE_TEXT = "님, 오픈프로필로 들어오셨어요. 사진을 참고 하셔서 카카오톡 기본 프로필로 바꿔 주세요 🙏";
 var KW_PHOTO_DEFAULT = "/sdcard/Download/오픈프로필안내.jpg";
-var kwPhotoLast = "";      // 마지막 사진 보내기 결과 (/감지 에 보인다)
+var kwPhotoLast = {};      // { 방: "12/1 오후 3:24 보냄 ✅" } 그 방의 마지막 사진 보내기 결과 (/감지 에 보인다)
+var kwMediaReplier = {};   // { 방: 그 방에서 받은 마지막 메시지의 replier } — 플러그인 쪽으로 못 보내면 이걸로 한 번 더
 
 function kwPhotoPath() {
     var p = kwLoad().profilePhoto;
@@ -56,21 +59,60 @@ function kwFindMember(kroom, id, name) {
     return null;
 }
 
-function kwSendPhoto(kroom, room) {
-    var path = kwPhotoPath();
-    try {
-        var p = kroom.sendMedia(path);
-        kwPhotoLast = "보내는 중";
-        if (p && typeof p.then === "function") {
-            p.then(function (r) {
-                var err = r && r.error ? String(r.error) : "";
-                kwPhotoLast = err ? "실패 — " + err : "보냄 ✅";
-            }, function (e) { kwPhotoLast = "실패 — " + e; });
-        }
-    } catch (e) {
-        kwPhotoLast = "실패 — " + e;
-        try { if (PLAT.sendMedia) PLAT.sendMedia(room, path); } catch (e2) {}
+/** 한국 시간 "12/1 오후 3:24" */
+function kwPhotoTime() {
+    var d = new Date(new Date().getTime() + 9 * 3600000);
+    var h = d.getUTCHours(), mi = d.getUTCMinutes();
+    return (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + " " + (h < 12 ? "오전 " : "오후 ") + (h % 12 === 0 ? 12 : h % 12) + ":" + (mi < 10 ? "0" : "") + mi;
+}
+
+function kwPhotoNote(room, text) { kwPhotoLast[room] = kwPhotoTime() + " " + text; }
+
+/** sendMedia 결과 → 실패 이유 ("" 이면 보냄) */
+function kwMediaErr(r) {
+    if (!r) return "";
+    var err = r.error ? String(r.error) : "";
+    var sent = Number(r.sent) || 0;
+    if (err && !(sent > 0)) return err;
+    if (Number(r.failed) > 0 && !(sent > 0)) return "보내기 실패";
+    return "";
+}
+
+/** 보내 보고 done(실패 이유 — "" 이면 보냄) */
+function kwTryMedia(send, path, done) {
+    var p;
+    try { p = send(path); } catch (e) { done(String(e)); return; }
+    if (p && typeof p.then === "function") {
+        p.then(function (r) { done(kwMediaErr(r)); }, function (e) { done(String(e) || "오류"); });
+    } else {
+        done(p === false ? "보내기 실패" : "");
     }
+}
+
+/** 안내 사진 보내기 — 플러그인 방이 안 되면 메시지 방으로 한 번 더. onDone(보냈나, 설명) */
+function kwSendPhoto(kroom, room, onDone) {
+    var path = kwPhotoPath();
+    kwPhotoNote(room, "보내는 중");
+    function finish(ok, text) {
+        kwPhotoNote(room, text);
+        if (onDone) { try { onDone(ok, text); } catch (e) {} }
+    }
+    function second(why) {
+        var rp = kwMediaReplier[room];
+        if (!rp || typeof rp.sendMedia !== "function") {
+            finish(false, "실패 — " + why + " (대신 보낼 메시지 방이 없어요: 봇이 켜진 뒤 이 방에서 말이 한 번은 오가야 해요)");
+            return;
+        }
+        kwTryMedia(function (p) { return rp.sendMedia(p); }, path, function (err2) {
+            if (err2) finish(false, "실패 — 플러그인 방: " + why + " / 메시지 방: " + err2);
+            else finish(true, "보냄 ✅ (메시지 방으로 — 플러그인 방: " + why + ")");
+        });
+    }
+    if (!kroom || typeof kroom.sendMedia !== "function") { second("사진 보내기가 없음"); return; }
+    kwTryMedia(function (p) { return kroom.sendMedia(p); }, path, function (err) {
+        if (err) second(err);
+        else finish(true, "보냄 ✅");
+    });
 }
 
 function kwProfileNotice(kroom, room, member) {
@@ -103,6 +145,15 @@ function kwAfterJoin(event, room, members) {
 }
 
 function kwExtraCommand(room, t, sender, replier) {
+    if (replier && typeof replier.sendMedia === "function") kwMediaReplier[room] = replier;   // 사진을 대신 보낼 메시지 방
+    if (t === "/프로필사진 시험") {
+        if (!isAdmin(sender)) return true;
+        replier.reply("🖼️ 이 방에 안내 사진을 보내 볼게요: " + kwPhotoPath());
+        kwSendPhoto(kwRooms[room] || null, room, function (ok, text) {
+            try { replier.reply((ok ? "✅ " : "⚠️ ") + "안내 사진 " + text); } catch (e) {}
+        });
+        return true;
+    }
     if (t === "/내프로필") {
         var kroom = kwRooms[room];
         if (!kroom) { replier.reply("아직 이 방의 카톡 DB 정보를 못 받았어요. 방에서 몇 마디 오간 뒤 다시 쳐 주세요."); return true; }
@@ -121,12 +172,12 @@ function kwExtraCommand(room, t, sender, replier) {
             kwLoad().profilePhoto = path;
             kwSave();
         }
-        replier.reply("🖼️ 안내 사진: " + kwPhotoPath() + (path ? " 으로 바꿨어요" : "") + "\n(마지막 보내기: " + (kwPhotoLast || "아직 없음") + ")");
+        replier.reply("🖼️ 안내 사진: " + kwPhotoPath() + (path ? " 으로 바꿨어요" : "") + "\n(이 방 마지막 보내기: " + (kwPhotoLast[room] || "아직 없음") + ")\n/프로필사진 시험 — 이 방에 지금 보내 보기");
         return true;
     }
     return false;
 }
 
 function kwStatusExtra(room) {
-    return "프로필 안내 사진: " + kwPhotoPath() + " (마지막 보내기: " + (kwPhotoLast || "아직 없음") + ")";
+    return "프로필 안내 사진: " + kwPhotoPath() + " (이 방 마지막 보내기: " + (kwPhotoLast[room] || "아직 없음") + ")";
 }
