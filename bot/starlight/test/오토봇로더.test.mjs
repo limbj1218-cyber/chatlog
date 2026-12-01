@@ -177,6 +177,24 @@ t("감지 기록 파일", fs.existsSync(path.join(PROJ, "data", "auto_kakao.json
     r = say("확인님", "/내프로필", "H5", "오토2프프");
     t("/내프로필", r.indexOf("종류 값: 2 (닉네임 프로필)") !== -1 && r.indexOf("안내 안 받는 종류") !== -1, r);
     t("/감지 에 사진 경로", say("x", "/감지", "HX", "오토2프프").indexOf("프로필 안내 사진: /sdcard/Pictures/안내2.png") !== -1);
+    // 들어온 순간 16 이 아니어도 3·10·30·60초 뒤 다시 본다 (2026-12-01, 멱살반2 — /내프로필 은 16 인데 안내가 없었다)
+    members = [{ id: "70", name: "늦게16", isMe: false, kind: "open_member", toJson: () => JSON.stringify({ profileType: 16 }) }];
+    r = pj(PU(70, "늦게16", 1), "멱살반2");
+    t("들어올 때 1 이면 바로는 안내 안 함", r.indexOf("오픈프로필로") === -1, r);
+    await flush();
+    t("다시 보니 16 → 안내", sent.join().indexOf("늦게16님, 오픈프로필로") !== -1 && media.length === 1, [sent, media]);
+    r = say("x", "/감지", "HX", "멱살반2");
+    t("/감지 마지막 입장: 읽은 값과 판단", r.indexOf("마지막 입장:") !== -1 && r.indexOf("늦게16 — 들어올 때 1 · 3초 16 → 안내함") !== -1, r);
+    members = [{ id: "71", name: "늘닉네임", isMe: false, kind: "open_member", toJson: () => JSON.stringify({ profileType: 2 }) }];
+    r = pj(PU(71, "늘닉네임", 2), "멱살반2");
+    await flush();
+    t("끝까지 2 면 안내 안 함", sent.join().indexOf("오픈프로필로") === -1 && media.length === 0, sent);
+    r = say("x", "/감지", "HX", "멱살반2");
+    t("/감지: 네 번 다시 보고 안내 안 함", r.indexOf("늘닉네임 — 들어올 때 2 · 3초 2 · 10초 2 · 30초 2 · 60초 2 → 안내 안 함") !== -1, r);
+    members = [];
+    pj({ id: "72", name: "유령", isMe: false, toJson: () => "{}" }, "멱살반2");
+    await flush();
+    t("/감지: 목록에도 없으면 그렇게 적음", say("x", "/감지", "HX", "멱살반2").indexOf("유령 — 들어올 때 모름 · 3초 목록에 없음") !== -1);
 
     // 플러그인 방으로 못 보내면 그 방 메시지 방(StarLight room.sendMedia)으로 한 번 더 (2026-12-01, 멱살반2 에서 사진이 안 갔다)
     const badRoom = (name, how) => ({ name, customName: null, isOpenChat: true,

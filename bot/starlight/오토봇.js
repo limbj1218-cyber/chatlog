@@ -36,7 +36,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇";
-var BOT_VER = "1117-1s9";
+var BOT_VER = "1117-1s10";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -1402,7 +1402,9 @@ function kwCommand(room, msg, sender, replier) {
 //  - 프로필 종류는 카톡 DB 오픈채팅 멤버의 profile_type. 뜻은 공식 문서가 없고, 알려진 값은
 //    1 = 카카오톡 기본 프로필, 2 = 닉네임 프로필, 16 = 오픈프로필 → 오픈프로필(KW_OPEN_PROFILE)일 때만 안내한다
 //    (2026-11-21 사용자: 닉네임 프로필(2)은 괜찮다 — 예전엔 1 이 아니면 다 안내했다).
-//    값을 모를 때(DB 에 아직 없음)는 아무 말도 안 한다. /내프로필 로 실제 값을 확인할 수 있다
+//    들어온 순간 16 이 아니면(모름 포함) 3·10·30·60초 뒤 멤버 목록에서 다시 보고 그사이 16 이 되면 그때 안내한다
+//    (2026-12-01, 사용자: 멱살반2 에서 [조교] 후파가 /내프로필 로는 16 인데 들어올 때 안내가 없었다 — 들어온 직후엔 DB 에 프로필이 아직 없거나 다른 값일 수 있다).
+//    끝내 16 이 아니면 아무 말도 안 한다. 방마다 마지막 입장의 판단(읽은 값들)을 /감지 에 "마지막 입장" 으로 보여준다. /내프로필 로 지금 값을 본다
 //  - 사진은 카톡 DB 플러그인 방(입장 이벤트의 room)의 sendMedia(폰 경로) — 카톡 공유 화면을 거쳐 보낸다("다른 앱 위에 표시" 필요).
 //    그게 안 되면(없음·오류·실패 결과) 그 방에서 받은 마지막 메시지의 replier.sendMedia(StarLight 메시지 방 — 확장업데이트 사진과 같은 길)로
 //    한 번 더 보낸다 (2026-12-01, 사용자: 멱살반2 에서 사진이 안 갔다). 결과는 방마다 남겨 /감지 에 보인다.
@@ -1512,28 +1514,44 @@ function kwSendPhoto(kroom, room, onDone) {
     });
 }
 
+var KW_PROFILE_RECHECK = [3, 10, 30, 60];   // 들어온 순간 16 이 아니면 이 초에 다시 본다
+var kwJoinLog = {};                         // { 방: "12/1 오후 3:24 이름 — 판단" } (/감지 의 "마지막 입장")
+
+function kwJoinNote(room, name, text) { kwJoinLog[room] = kwPhotoTime() + " " + name + " — " + text; }
+
+function kwTypeText(t) { return t === null ? "모름" : String(t); }
+
 function kwProfileNotice(kroom, room, member) {
+    var id = kwStr(member.id), name = kwStr(member.name) || "새 멤버";
     var t = kwProfileType(member);
-    if (t === null) {
-        // 들어온 직후엔 멤버 정보가 아직 DB 에 없을 수 있다 → 몇 초 뒤 한 번 더 본다
-        var later = PLAT.setTimeout || (typeof setTimeout === "function" ? setTimeout : null);
-        if (!later) return;
-        var id = kwStr(member.id), name = kwStr(member.name);
-        later(function () {
-            try {
-                var m2 = kwFindMember(kroom, id, null);
-                var t2 = kwProfileType(m2);
-                if (kwNeedsMainProfile(t2)) {
-                    kwSend(kroom, room, (kwStr(m2 && m2.name) || name) + KW_PROFILE_TEXT);
-                    kwSendPhoto(kroom, room);
-                }
-            } catch (e) { kwLastErr = "프로필 다시 보기: " + e; }
-        }, 3000);
-        return;
+    var seen = ["들어올 때 " + kwTypeText(t)];
+    function notify(who) {
+        kwJoinNote(room, who, seen.join(" · ") + " → 안내함");
+        kwSend(kroom, room, who + KW_PROFILE_TEXT);
+        kwSendPhoto(kroom, room);
     }
-    if (!kwNeedsMainProfile(t)) return;
-    kwSend(kroom, room, kwStr(member.name) + KW_PROFILE_TEXT);
-    kwSendPhoto(kroom, room);
+    if (kwNeedsMainProfile(t)) { notify(name); return; }
+    var later = PLAT.setTimeout || (typeof setTimeout === "function" ? setTimeout : null);
+    if (!later) { kwJoinNote(room, name, seen.join(" · ") + " → 안내 안 함 (다시 볼 타이머가 없어요)"); return; }
+    kwJoinNote(room, name, seen.join(" · ") + " → 다시 보는 중");
+    var step = 0;
+    function again() {
+        var m2 = null, t2 = null;
+        try {
+            m2 = kwFindMember(kroom, id, null) || kwFindMember(kroom, null, name);
+            t2 = kwProfileType(m2);
+        } catch (e) { kwLastErr = "프로필 다시 보기: " + e; }
+        seen.push(KW_PROFILE_RECHECK[step] + "초 " + (m2 ? kwTypeText(t2) : "목록에 없음"));
+        if (kwNeedsMainProfile(t2)) { notify(kwStr(m2 && m2.name) || name); return; }
+        step++;
+        if (step < KW_PROFILE_RECHECK.length) {
+            kwJoinNote(room, name, seen.join(" · ") + " → 다시 보는 중");
+            later(again, (KW_PROFILE_RECHECK[step] - KW_PROFILE_RECHECK[step - 1]) * 1000);
+            return;
+        }
+        kwJoinNote(room, name, seen.join(" · ") + " → 안내 안 함 (오픈프로필 16 이 아니었어요)");
+    }
+    later(again, KW_PROFILE_RECHECK[0] * 1000);
 }
 
 function kwAfterJoin(event, room, members) {
@@ -1576,7 +1594,8 @@ function kwExtraCommand(room, t, sender, replier) {
 }
 
 function kwStatusExtra(room) {
-    return "프로필 안내 사진: " + kwPhotoPath() + " (이 방 마지막 보내기: " + (kwPhotoLast[room] || "아직 없음") + ")";
+    return "프로필 안내 사진: " + kwPhotoPath() + " (이 방 마지막 보내기: " + (kwPhotoLast[room] || "아직 없음") + ")\n" +
+        "마지막 입장: " + (kwJoinLog[room] || "봇이 켜진 뒤 아직 없음");
 }
 
 // 로더가 준 방 목록 (비어 있으면 본체 기본값)
