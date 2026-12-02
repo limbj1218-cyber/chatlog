@@ -46,6 +46,7 @@ if NAME != '오토봇':   # 머리 주석의 파일 이름도 맞춘다
 
 # ── 1. 파일·네트워크·백그라운드 ──
 HAS_GH = 'function ghPutFile(' in s   # 오토봇3: 매일 대화 요약을 깃헙에 올린다 (2026-12-03)
+HAS_EXISTS = 'function mediaExists(' in s   # 오토봇3: 사진 파일이 있는지 (시간표.jpg/png, 2026-12-05)
 cut('// ═══════════════ 앱 호환 계층 ═══════════════',
     '// ═══════════════ 자동응답 데이터 ═══════════════',
 r'''// ═══════════════ 앱 호환 계층 (StarLight NeonJS) ═══════════════
@@ -121,6 +122,16 @@ function ghPutFile(path, text, message, token, done) {
         try { done(out.ok, out.code, out.note); } catch (e) {}
     })();
     return true;
+}
+
+// ═══════════════ 자동응답 데이터 ═══════════════''')
+
+if HAS_EXISTS:   # 폰 파일이 있는지 — 로더 코어의 PLAT.exists (옛 코어엔 없어서 null = 모름)
+    rep('// ═══════════════ 자동응답 데이터 ═══════════════',
+r'''/** 폰에 그 파일이 있는지 — true/false, 알 수 없으면 null (로더 코어 core-1203-2 부터 PLAT.exists) */
+function mediaExists(path) {
+    try { if (typeof PLAT.exists === "function") { var r = PLAT.exists(String(path)); return r === null || r === undefined ? null : !!r; } } catch (e) {}
+    return null;
 }
 
 // ═══════════════ 자동응답 데이터 ═══════════════''')

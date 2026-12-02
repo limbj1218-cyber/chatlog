@@ -30,8 +30,13 @@ let ok = 0, bad = 0;
 function t(n, c, i) { if (c) ok++; else { bad++; console.log("FAIL", n, i === undefined ? "" : JSON.stringify(i)); } }
 
 // ── 가짜 StarLight ──
+// 폰 Download 폴더 흉내 — /sdcard/ 로 시작하는 경로는 이 목록으로 본다 (sdcardBroken 이면 있는지 알 수 없음)
+let sdcard = new Set(), sdcardBroken = false;
 globalThis.FileStream = {
-    exists: (p) => fs.existsSync(p),
+    exists: (p) => {
+        if (String(p).indexOf("/sdcard/") === 0) { if (sdcardBroken) throw new Error("권한 없음"); return sdcard.has(String(p)); }
+        return fs.existsSync(p);
+    },
     read: (p) => (fs.existsSync(p) ? fs.readFileSync(p, "utf8") : null),
     write: (p, d) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, String(d)); return String(d); },
     remove: (p) => { try { fs.unlinkSync(p); return true; } catch (e) { return false; } },
@@ -76,10 +81,10 @@ globalThis.fetch = async (url, opt) => {
     return R(404, "");
 };
 
-let roomMedia = [];
+let roomMedia = [], mediaFail = new Set();
 function room(name) {
     return { name, isGroupChat: () => true, send: (m) => { sent.push(name + "|" + m); return true; },
-        sendMedia: (p) => { roomMedia.push(name + "|" + p); return Promise.resolve({ error: null }); } };
+        sendMedia: (p) => { roomMedia.push(name + "|" + p); return Promise.resolve({ error: mediaFail.has(String(p)) ? "파일 없음" : null }); } };
 }
 function say(sender, msg, rname) {
     sent = [];
@@ -140,9 +145,37 @@ t("조교방에서 삭제", r.indexOf("지웠어요") !== -1, r);
 t("지운 뒤 무반응", say("영희", "출석", "오토3") === "" && say("영희", "출석", "오토3프프") === "");
 
 // ── 4. 고정 사진·삭제내역·감지 ──
+// 2026-12-05: 사진 응답은 시간표만 (확장업데이트 뺌), jpg·png 가리지 않음
+const DL = "/sdcard/Download/";
 roomMedia = [];
-say("철수", "확장업데이트", "오토3");
-t("확장업데이트 → 사진", roomMedia.join() === "오토3|/sdcard/Download/이지워커업데이트.jpg", roomMedia);
+t("확장업데이트 는 이제 무반응", say("철수", "확장업데이트", "오토3") === "" && roomMedia.length === 0, roomMedia);
+sdcard = new Set([DL + "시간표.png"]);
+for (const rn of ["오토3", "오토3프프", JO]) {
+    roomMedia = [];
+    say("철수", "시간표", rn);
+    t("시간표 → png (" + rn + ")", roomMedia.join() === rn + "|" + DL + "시간표.png", roomMedia);
+}
+roomMedia = [];
+say("철수", "/시간표", "오토3");
+t("/시간표 → png", roomMedia.join() === "오토3|" + DL + "시간표.png", roomMedia);
+sdcard = new Set([DL + "시간표.jpg"]);
+roomMedia = [];
+say("철수", "시간표", "오토3");
+t("시간표 → jpg", roomMedia.join() === "오토3|" + DL + "시간표.jpg", roomMedia);
+sdcard = new Set();
+roomMedia = [];
+r = say("철수", "시간표", "오토3");
+t("시간표 파일 없으면 안내", r.indexOf("없어요") !== -1 && roomMedia.length === 0, r);
+t("다른 봇 방 무반응", say("철수", "시간표", "오토2") === "");
+r = say("철수", "/등록_시간표_x", JO);
+t("시간표 는 등록 거절", r.indexOf("고정 명령어") !== -1, r);
+// 있는지 알 수 없으면(폰 권한 등) jpg 부터 보내 보고 안 되면 png
+sdcardBroken = true; mediaFail = new Set([DL + "시간표.jpg"]);
+roomMedia = [];
+say("철수", "시간표", "오토3");
+await flush();
+t("모르면 jpg 실패 → png", roomMedia.join() === "오토3|" + DL + "시간표.jpg,오토3|" + DL + "시간표.png", roomMedia);
+sdcardBroken = false; mediaFail = new Set();
 roomMedia = [];
 say("철수", "우수수강생", "오토3");
 t("우수수강생 은 오토봇3 엔 없음", roomMedia.length === 0, roomMedia);

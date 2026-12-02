@@ -55,9 +55,11 @@ for a, b in [('/오토업데이트', '/오토3업데이트'), ('/오토로더', 
              ('            if (text === "/내정보") { event.room.send(myInfoText(sender, hash)); return; }',
               '            if (text === "/내정보" && inMyRooms(room)) { event.room.send(myInfoText(sender, hash)); return; }'),
              # 다른 방으로 먼저 말 걸기 (2026-12-03, 삭제 감지 알림을 조교방으로 보내려고) — 오토봇 코어엔 없다
-             ('    const LOADER_VER = "core-1117-3";', '    const LOADER_VER = "core-1203-1";'),
+             ('    const LOADER_VER = "core-1117-3";', '    const LOADER_VER = "core-1203-2";'),
              ('        fetch: (url, opt) => fetch(url, opt)\n    };',
               '        fetch: (url, opt) => fetch(url, opt),\n'
+              '        // 폰에 그 파일이 있는지 (시간표.jpg/png 고르기, 2026-12-05) — 모르면 null\n'
+              '        exists(path) { try { return !!FileStream.exists(String(path)); } catch (e) { return null; } },\n'
               '        // 그 방으로 먼저 말 걸기 — 봇 send → Chat.findRoom → 그 방에서 받은 마지막 메시지의 방 순\n'
               '        send(room, text) {\n'
               '            try { const b = BotManager.getCurrentBot(); if (b && b.send(String(room), String(text))) return true; } catch (e) {}\n'

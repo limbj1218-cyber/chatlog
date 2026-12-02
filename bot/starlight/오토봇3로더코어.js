@@ -21,7 +21,7 @@
  */
 export default async function loaderCore(CFG) {
     CFG = CFG || {};
-    const LOADER_VER = "core-1203-1";
+    const LOADER_VER = "core-1203-2";
     const KEY = "auto3";
     const BOT_NAME = "오토봇3";
 
@@ -128,6 +128,8 @@ export default async function loaderCore(CFG) {
             } catch (e) { lastErr = "저장 실패: " + e; return false; }
         },
         fetch: (url, opt) => fetch(url, opt),
+        // 폰에 그 파일이 있는지 (시간표.jpg/png 고르기, 2026-12-05) — 모르면 null
+        exists(path) { try { return !!FileStream.exists(String(path)); } catch (e) { return null; } },
         // 그 방으로 먼저 말 걸기 — 봇 send → Chat.findRoom → 그 방에서 받은 마지막 메시지의 방 순
         send(room, text) {
             try { const b = BotManager.getCurrentBot(); if (b && b.send(String(room), String(text))) return true; } catch (e) {}
