@@ -109,6 +109,20 @@ t("못 보내면 안내", sent.join().indexOf("이지워커업데이트.jpg 를 
 mediaResult = { error: null };
 let rr = say("[조교] 아는아이", "/등록_확장업데이트_x", "HA", "멱살반2");
 t("같은 이름은 등록 거절", rr.indexOf("고정 명령어") !== -1, rr);
+// 우수수강생 → 우수수강생.png — 오토2·오토2프프·멱살반2 에서만 (2026-12-02)
+for (const rn of ["오토2", "오토2프프", "멱살반2"]) {
+    roomMedia = [];
+    say("철수", "우수수강생", "H1", rn);
+    t("우수수강생 → 사진 (" + rn + ")", roomMedia.join() === rn + "|/sdcard/Download/우수수강생.png", roomMedia);
+    roomMedia = [];
+    say("철수", "/우수수강생", "H1", rn);
+    t("/우수수강생 → 사진 (" + rn + ")", roomMedia.join() === rn + "|/sdcard/Download/우수수강생.png", roomMedia);
+}
+roomMedia = [];
+say("철수", "우수수강생", "H1", "공백기 근무표"); say("철수", "/우수수강생", "H1", "공백기 근무표");
+t("우수수강생: 다른 오토봇 방은 무반응", roomMedia.length === 0, roomMedia);
+rr = say("철수", "/등록_우수수강생_x", "H1", "공백기 근무표");
+t("우수수강생: 같은 이름은 등록 거절", rr.indexOf("고정 명령어") !== -1, rr);
 
 // ── 4. 닉변 감지 — StarLight 의 sender.id 는 앞사람 것이 섞여 와서 안 쓴다. 카톡 DB(KakaoDB) 이벤트로 잡는다 ──
 say("미미르", "안녕", "H9");

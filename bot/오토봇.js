@@ -35,7 +35,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇";
-var BOT_VER = "1117-1";
+var BOT_VER = "1202-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -434,16 +434,24 @@ function tableFor(room, withRegs) {
  */
 // 고정 사진 응답 (2026-11-17 사용자 요청): 메시지 전체가 이 말이면 폰의 사진 파일을 보낸다.
 // 사진은 폰의 FIXED_MEDIA_DIR(Download 폴더)에 그 이름으로 넣어 둔다. StarLight 판에서만 보낼 수 있다
-// (메신저봇R 엔 사진 보내기가 없어 아무 말도 안 한다). 오토봇의 모든 방에서 반응하고, 같은 이름은 /등록_ 으로 못 넣는다.
+// (메신저봇R 엔 사진 보내기가 없어 아무 말도 안 한다). 같은 이름은 /등록_ 으로 못 넣는다.
+// 반응하는 방은 FIXED_MEDIA_ROOMS 에 적은 말이면 그 방들만, 안 적은 말이면 오토봇의 모든 방.
 var FIXED_MEDIA_DIR = "/sdcard/Download";
 var FIXED_MEDIA = {
-    "확장업데이트": "이지워커업데이트.jpg"
+    "확장업데이트": "이지워커업데이트.jpg",
+    "우수수강생": "우수수강생.png",              // 2026-12-02 사용자 요청
+    "/우수수강생": "우수수강생.png"              // 앞에 / 를 붙여도 (같은 날 사용자 요청)
+};
+var FIXED_MEDIA_ROOMS = {
+    "우수수강생": ["오토2", "오토2프프", "멱살반2"],   // 2026-12-02 사용자 요청: 이 세 방에서만
+    "/우수수강생": ["오토2", "오토2프프", "멱살반2"]
 };
 var mediaLast = "";      // 마지막 사진 보내기 결과
 
 /** 고정 사진 응답 — 보냈으면(보내려 했으면) true */
-function handleFixedMedia(text, replier) {
+function handleFixedMedia(text, replier, room) {
     if (!FIXED_MEDIA.hasOwnProperty(text)) return false;
+    if (FIXED_MEDIA_ROOMS.hasOwnProperty(text) && FIXED_MEDIA_ROOMS[text].indexOf(room) === -1) return false;
     var file = FIXED_MEDIA[text];
     var path = FIXED_MEDIA_DIR + "/" + file;
     if (!replier || typeof replier.sendMedia !== "function") { mediaLast = "이 앱에선 사진을 못 보내요"; return true; }
@@ -1063,8 +1071,8 @@ function response(room, msg, sender, isGroupChat, replier, who) {
             }
         }
 
-        // ⑤-3 고정 사진 응답 (확장업데이트 → 이지워커업데이트.jpg)
-        if (handleFixedMedia(text, replier)) return;
+        // ⑤-3 고정 사진 응답 (확장업데이트 → 이지워커업데이트.jpg, 우수수강생 → 우수수강생.png)
+        if (handleFixedMedia(text, replier, room)) return;
 
         // ⑥ 등록된 트리거 — 메시지 전체가 정확히 일치할 때
         var table = tableFor(room);
