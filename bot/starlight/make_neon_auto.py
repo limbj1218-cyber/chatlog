@@ -1,11 +1,14 @@
 # 메신저봇R 용 bot/오토봇.js 를 StarLight(NeonJS) 용 bot/starlight/오토봇.js 로 바꾼다.
 # 자동응답 로직은 그대로 두고 폰 기능(파일·네트워크·백그라운드·앱 등록)만 __PLAT__ 으로 바꾼다.
-# 사용 (저장소 맨 위에서): python bot/starlight/make_neon_auto.py
-import io, os, re
+# 사용 (저장소 맨 위에서): python bot/starlight/make_neon_auto.py [오토봇|오토봇3]   (생략하면 오토봇)
+#   오토봇3(2026-12-02, 오토3·오토3프프) 은 bot/오토봇3.js → bot/starlight/오토봇3.js, 감지 기록은 auto3_kakao.json
+import io, os, re, sys
 
+NAME = sys.argv[1] if len(sys.argv) > 1 else '오토봇'
+KW_FILE = {'오토봇': 'auto_kakao.json', '오토봇3': 'auto3_kakao.json'}[NAME]
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SRC = os.path.join(ROOT, 'bot', '오토봇.js')
-DST = os.path.join(ROOT, 'bot', 'starlight', '오토봇.js')
+SRC = os.path.join(ROOT, 'bot', NAME + '.js')
+DST = os.path.join(ROOT, 'bot', 'starlight', NAME + '.js')
 s = io.open(SRC, encoding='utf-8').read()
 
 
@@ -36,6 +39,10 @@ r''' *  ◆ StarLight(NeonJS) 판 (2026-11-16) — bot/오토봇.js(메신저봇
  *      python bot/starlight/make_neon_auto.py 로 다시 만든다.
  *    - NeonJS 는 한 번에 한 작업만 돌리므로 메시지가 동시에 처리될 일이 없다.
 ''')
+if NAME != '오토봇':   # 머리 주석의 파일 이름도 맞춘다
+    rep('bot/오토봇.js(메신저봇R 판)', 'bot/%s.js(메신저봇R 판)' % NAME)
+    rep('bot/starlight/오토봇로더.js', 'bot/starlight/%s로더.js' % NAME)
+    rep('make_neon_auto.py 로 다시', 'make_neon_auto.py %s 로 다시' % NAME)
 
 # ── 1. 파일·네트워크·백그라운드 ──
 cut('// ═══════════════ 앱 호환 계층 ═══════════════',
@@ -85,6 +92,9 @@ function runAsync(fn) {
 
 ''')
 
+if NAME != '오토봇':   # 캐시 파일 이름도 봇 이름으로 (메신저봇R 판·로더 코어의 가져오기와 같게)
+    rep('var CACHE_FILE = "오토봇캐시.json";', 'var CACHE_FILE = "%s캐시.json";' % NAME)
+
 # ── 2. 깃헙에서 받아오기는 async ──
 rep('''function loadData() {
     lastLoadAt = new Date().getTime();
@@ -104,7 +114,9 @@ rep('            if (DATA === null) { runAsync(function () { return loadData(); 
     '            if (DATA === null) { runAsync(function () { return loadData(); }); return; }\n')
 
 # ── 3. 앱 직접 등록·옛 타이머 끄기를 빼고 내보낸 함수로 닫는다 ──
-cut('\n// 예전 오토봇(카페 알림이 들어 있던 버전)이 걸어둔 타이머 끄기.', None,
+# (오토봇3 엔 옛 카페 타이머 끄기 줄이 없어서 그 다음 줄부터 잘라 낸다)
+cut('\n// 예전 오토봇(카페 알림이 들어 있던 버전)이 걸어둔 타이머 끄기.' if NAME == '오토봇' else
+    '\n// 스크립트가 켜질 때 미리 받아둔다 (여기서는 기다려도 된다)', None,
 r'''
 // 로더가 준 방 목록 (비어 있으면 본체 기본값)
 if (__ROOMS__ && __ROOMS__.length > 0) ROOMS = __ROOMS__;
@@ -133,7 +145,7 @@ return {
 # bot/starlight/kakaodb_watch.js 를 넣고, response 앞에서 /감지·/닉변감지 를 먼저 본다.
 # 알림은 일어난 그 방에 바로 보낸다 (사용자가 정함). 방은 inRooms() = ROOMS + EXTRA_ROOMS.
 KW = io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kakaodb_watch.js'), encoding='utf-8').read()
-KW = KW.replace('__KW_FILE__', 'auto_kakao.json')
+KW = KW.replace('__KW_FILE__', KW_FILE)
 # 오토봇만: 오픈프로필로 들어온 사람에게 기본 프로필로 바꿔 달라는 안내 + 폰에 저장된 사진
 KW += '\n' + io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kakaodb_auto_profile.js'), encoding='utf-8').read()
 assert 'function isAdmin(' not in s

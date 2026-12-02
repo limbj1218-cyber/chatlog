@@ -31,14 +31,44 @@ STUBS = [
     ('하늘', 'sky', '/하늘업데이트', '/하늘로더', '["후파"]', True),
     ('사건', 'sageon', '/사건업데이트', '/사건로더', '["후파"]', True),
     ('오토', 'auto', '/오토업데이트', '/오토로더', '["후파", "임병진"]', True),
+    ('오토봇3', 'auto3', '/오토3업데이트', '/오토3로더', '["후파", "임병진"]', True),   # 이름이 "…봇" 으로 안 끝난다
     ('카페', 'cafe', '/카페업데이트', '/카페로더', '["후파", "임병진"]', False),
 ]
 for kind, key, cmd_up, cmd_info, rescue, kakao in STUBS:
-    s = (STUB.replace('__BOT_NAME__', kind + '봇').replace('__KEY__', key)
+    bot = kind if '봇' in kind else kind + '봇'
+    s = (STUB.replace('__BOT_NAME__', bot).replace('__KEY__', key)
          .replace('__CMD_UPDATE__', cmd_up).replace('__CMD_INFO__', cmd_info)
          .replace('__RESCUE__', rescue).replace('__KAKAO_NOTE__', KAKAO_NOTE if kakao else ''))
     assert '__' not in s.replace('__KEY___', ''), kind
-    write(kind + '봇로더.js', s)
+    write(bot + '로더.js', s)
+
+# ── ①-2 오토봇3 로더 코어 (2026-12-02): 오토봇로더코어.js 에서 이름·방·명령만 바꾼다 ──
+s = read('오토봇로더코어.js')
+for a, b in [('/오토업데이트', '/오토3업데이트'), ('/오토로더', '/오토3로더'), ('/오토가져오기', '/오토3가져오기'),
+             ('"/오토", "로더"', '"/오토3", "로더"'), ('본체의 /오토 진단', '본체의 /오토3 진단'),
+             ('오토봇', '오토봇3'), ('const KEY = "auto";', 'const KEY = "auto3";'), ('auto_body.js', 'auto3_body.js'),
+             ('본체의 EXTRA_ROOMS([오차율 계산봇]·공백기 근무표·멱살반2)', '본체의 EXTRA_ROOMS(오토워커 조교방)'),
+             ('["오토2프프", "오토2", "[오차율 계산봇]"]', '["오토3프프", "오토3"]'),
+             ('["후파", "임병진", "[오차율 계산봇]"]', '["후파", "임병진"]'),
+             ('"등록응답.json", "프반응답.json", "멱살응답.json"', '"등록응답.json", "프반응답.json"'),
+             # 오토봇3 는 기존 봇과 완전히 따로 (사용자, 2026-12-02) — 이름이 같은 /내정보 는 자기 방에서만 답한다
+             ('            if (text === "/내정보") { event.room.send(myInfoText(sender, hash)); return; }',
+              '            if (text === "/내정보" && inMyRooms(room)) { event.room.send(myInfoText(sender, hash)); return; }'),
+             ('    function isGroup(room) {',
+              '    /** 이 봇의 방인지 (본체가 있으면 본체의 방 + 조교방, 없으면 MY_ROOMS) */\n'
+              '    function inMyRooms(room) {\n'
+              '        try { if (body && typeof body.rooms === "function") return body.rooms().indexOf(room) !== -1; } catch (e) {}\n'
+              '        return MY_ROOMS.indexOf(room) !== -1;\n'
+              '    }\n\n'
+              '    function isGroup(room) {')]:
+    assert a in s, a
+    s = s.replace(a, b)
+s = s.replace(' *  폰에 붙여넣는 건 오토봇3로더.js(틀)이고',
+              ' *  ※ make_loaders.py 가 오토봇로더코어.js 에서 만든 파일이다 — 손으로 고치지 말 것 (오토봇 코어를 고치고 다시 돌린다)\n'
+              ' *  폰에 붙여넣는 건 오토봇3로더.js(틀)이고', 1)
+for bad in ['오토2', '공백기', '멱살', '오차율', '"/오토"', '"/오토업']:
+    assert bad not in s, bad
+write('오토봇3로더코어.js', s)
 
 # ── ② 게임봇 로더 코어 ──
 LUNA = read('루나봇로더코어.js')
