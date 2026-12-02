@@ -181,6 +181,41 @@ KW = io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kakaodb_w
 KW = KW.replace('__KW_FILE__', KW_FILE)
 # 오토봇만: 오픈프로필로 들어온 사람에게 기본 프로필로 바꿔 달라는 안내 + 폰에 저장된 사진
 KW += '\n' + io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kakaodb_auto_profile.js'), encoding='utf-8').read()
+if NAME == '오토봇3':
+    # 삭제 감지 알림은 일어난 방이 아니라 오토워커 조교방으로만 보낸다 (2026-12-03 사용자) — 어느 방에서 지웠는지 앞에 붙인다
+    A = '    kwSend(event.room, room, "🗑️ " + name + "님이 메시지를 지웠어요\\n" + body);\n'
+    assert KW.count(A) == 1, 'kwDeleted 보내기 줄'
+    KW = KW.replace(A, '    kwDelDeliver(room, "🗑️ " + name + "님이 메시지를 지웠어요\\n" + body);\n')
+    KW += r'''
+// ═══════════════ 삭제 감지 알림은 조교방으로만 (오토봇3, 2026-12-03) ═══════════════
+// 오토3·오토3프프에서 지운 것을 KW_DEL_TO 방에만 알린다 (지운 방에는 아무 말도 안 한다). 조교방 자신에서 지운 건 알리지 않는다.
+// "[오토3사담방]" 처럼 지운 방 이름을 앞에 붙인다. /감지 삭제 끄기 는 지운 방에서 친다.
+var KW_DEL_TO = "오토워커 조교방";
+var kwDelLast = "";        // 마지막 삭제 알림 결과 (/감지 에 보인다)
+
+function kwDelDeliver(room, text) {
+    var to = KW_DEL_TO;
+    if (room === to) return false;     // 조교방에서 지운 건 알리지 않는다 (2026-12-03 사용자)
+    var t = text.replace(/^🗑️ /, "🗑️ [" + roomLabel(room) + "] ");
+    var ok = false;
+    // ① 조교방에서 온 카톡 DB 이벤트의 방 → ② 로더의 먼저 말 걸기(봇 send·Chat.findRoom) → ③ 조교방 마지막 메시지의 방
+    try { if (kwRooms[to] && kwRooms[to].send(String(t))) ok = true; } catch (e) {}
+    if (!ok) { try { ok = !!(PLAT.send && PLAT.send(to, String(t))); } catch (e) {} }
+    if (!ok) { try { var rp = kwMediaReplier[to]; if (rp) { rp.reply(String(t)); ok = true; } } catch (e) {} }
+    var d = new Date(new Date().getTime() + 9 * 3600000);
+    kwDelLast = (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + " " + d.getUTCHours() + ":" + kstPad(d.getUTCMinutes()) +
+        " [" + roomLabel(room) + "] " + (ok ? "보냄 ✅" : "못 보냄 ❌");
+    if (!ok) kwLastErr = "삭제 알림을 " + to + " 에 못 보냈어요 (그 방에서 한 번 말이 오가면 보낼 길이 생겨요)";
+    return ok;
+}
+'''
+    # /감지 에 삭제 알림 받는 방과 마지막 결과를 보인다 (오픈프로필 조각의 kwStatusExtra 뒤에 붙인다)
+    B = 'function kwStatusExtra(room) {'
+    assert KW.count(B) == 1, 'kwStatusExtra'
+    KW = KW.replace(B, 'function kwStatusExtra(room) {\n    return [kwStatusExtraProfile(room), "삭제 알림 → " + KW_DEL_TO +\n'
+                       '        (kwDelLast ? " (마지막: " + kwDelLast + ")" : "")].filter(function (x) { return x; }).join("\\n");\n}\n\n'
+                       'function kwStatusExtraProfile(room) {')
+
 assert 'function isAdmin(' not in s
 KW = r'''// /감지 켜고 끄기를 할 수 있는 사람 — 오토봇엔 관리자 목록이 따로 없어서 여기서 정한다 (대화명에 들어 있으면)
 var KW_ADMIN_PARTS = ["후파", "임병진", "[조교]"];

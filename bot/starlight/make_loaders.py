@@ -54,6 +54,22 @@ for a, b in [('/오토업데이트', '/오토3업데이트'), ('/오토로더', 
              # 오토봇3 는 기존 봇과 완전히 따로 (사용자, 2026-12-02) — 이름이 같은 /내정보 는 자기 방에서만 답한다
              ('            if (text === "/내정보") { event.room.send(myInfoText(sender, hash)); return; }',
               '            if (text === "/내정보" && inMyRooms(room)) { event.room.send(myInfoText(sender, hash)); return; }'),
+             # 다른 방으로 먼저 말 걸기 (2026-12-03, 삭제 감지 알림을 조교방으로 보내려고) — 오토봇 코어엔 없다
+             ('    const LOADER_VER = "core-1117-3";', '    const LOADER_VER = "core-1203-1";'),
+             ('        fetch: (url, opt) => fetch(url, opt)\n    };',
+              '        fetch: (url, opt) => fetch(url, opt),\n'
+              '        // 그 방으로 먼저 말 걸기 — 봇 send → Chat.findRoom → 그 방에서 받은 마지막 메시지의 방 순\n'
+              '        send(room, text) {\n'
+              '            try { const b = BotManager.getCurrentBot(); if (b && b.send(String(room), String(text))) return true; } catch (e) {}\n'
+              '            try { const r = Chat.findRoom(String(room)); if (r && r.send(String(text))) return true; } catch (e) {}\n'
+              '            try { const r = seenRooms[room]; if (r && r.send(String(text))) return true; } catch (e) {}\n'
+              '            return false;\n'
+              '        }\n'
+              '    };\n'
+              '    const seenRooms = {};      // 방 이름 → 마지막으로 메시지가 온 방 객체 (먼저 말 걸기 예비)'),
+             ('            const room = String(event.room.name);\n',
+              '            const room = String(event.room.name);\n'
+              '            if (inMyRooms(room)) seenRooms[room] = event.room;\n'),
              ('    function isGroup(room) {',
               '    /** 이 봇의 방인지 (본체가 있으면 본체의 방 + 조교방, 없으면 MY_ROOMS) */\n'
               '    function inMyRooms(room) {\n'

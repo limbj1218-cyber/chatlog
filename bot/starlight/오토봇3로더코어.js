@@ -21,7 +21,7 @@
  */
 export default async function loaderCore(CFG) {
     CFG = CFG || {};
-    const LOADER_VER = "core-1117-3";
+    const LOADER_VER = "core-1203-1";
     const KEY = "auto3";
     const BOT_NAME = "오토봇3";
 
@@ -127,8 +127,16 @@ export default async function loaderCore(CFG) {
                 return true;
             } catch (e) { lastErr = "저장 실패: " + e; return false; }
         },
-        fetch: (url, opt) => fetch(url, opt)
+        fetch: (url, opt) => fetch(url, opt),
+        // 그 방으로 먼저 말 걸기 — 봇 send → Chat.findRoom → 그 방에서 받은 마지막 메시지의 방 순
+        send(room, text) {
+            try { const b = BotManager.getCurrentBot(); if (b && b.send(String(room), String(text))) return true; } catch (e) {}
+            try { const r = Chat.findRoom(String(room)); if (r && r.send(String(text))) return true; } catch (e) {}
+            try { const r = seenRooms[room]; if (r && r.send(String(text))) return true; } catch (e) {}
+            return false;
+        }
     };
+    const seenRooms = {};      // 방 이름 → 마지막으로 메시지가 온 방 객체 (먼저 말 걸기 예비)
 
     // ─── 본체 받기·읽기 ───
     async function fetchBody() {
@@ -302,6 +310,7 @@ export default async function loaderCore(CFG) {
         let text = "";
         try {
             const room = String(event.room.name);
+            if (inMyRooms(room)) seenRooms[room] = event.room;
             text = String(event.message).trim();
             const sender = String(event.sender.name);
             const id = event.sender.id;

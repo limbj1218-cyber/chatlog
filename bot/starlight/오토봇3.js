@@ -44,7 +44,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1203-1s11";
+var BOT_VER = "1203-2s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -1666,7 +1666,7 @@ function kwDeleted(event) {
     } else {
         body = "(" + (KW_TYPE_LABEL[type] || "메시지") + ")";
     }
-    kwSend(event.room, room, "🗑️ " + name + "님이 메시지를 지웠어요\n" + body);
+    kwDelDeliver(room, "🗑️ " + name + "님이 메시지를 지웠어요\n" + body);
 }
 
 function kwNickText(room) {
@@ -1936,8 +1936,35 @@ function kwExtraCommand(room, t, sender, replier) {
 }
 
 function kwStatusExtra(room) {
+    return [kwStatusExtraProfile(room), "삭제 알림 → " + KW_DEL_TO +
+        (kwDelLast ? " (마지막: " + kwDelLast + ")" : "")].filter(function (x) { return x; }).join("\n");
+}
+
+function kwStatusExtraProfile(room) {
     return "프로필 안내 사진: " + kwPhotoPath() + " (이 방 마지막 보내기: " + (kwPhotoLast[room] || "아직 없음") + ")\n" +
         "마지막 입장: " + (kwJoinLog[room] || "봇이 켜진 뒤 아직 없음");
+}
+
+// ═══════════════ 삭제 감지 알림은 조교방으로만 (오토봇3, 2026-12-03) ═══════════════
+// 오토3·오토3프프에서 지운 것을 KW_DEL_TO 방에만 알린다 (지운 방에는 아무 말도 안 한다). 조교방 자신에서 지운 건 알리지 않는다.
+// "[오토3사담방]" 처럼 지운 방 이름을 앞에 붙인다. /감지 삭제 끄기 는 지운 방에서 친다.
+var KW_DEL_TO = "오토워커 조교방";
+var kwDelLast = "";        // 마지막 삭제 알림 결과 (/감지 에 보인다)
+
+function kwDelDeliver(room, text) {
+    var to = KW_DEL_TO;
+    if (room === to) return false;     // 조교방에서 지운 건 알리지 않는다 (2026-12-03 사용자)
+    var t = text.replace(/^🗑️ /, "🗑️ [" + roomLabel(room) + "] ");
+    var ok = false;
+    // ① 조교방에서 온 카톡 DB 이벤트의 방 → ② 로더의 먼저 말 걸기(봇 send·Chat.findRoom) → ③ 조교방 마지막 메시지의 방
+    try { if (kwRooms[to] && kwRooms[to].send(String(t))) ok = true; } catch (e) {}
+    if (!ok) { try { ok = !!(PLAT.send && PLAT.send(to, String(t))); } catch (e) {} }
+    if (!ok) { try { var rp = kwMediaReplier[to]; if (rp) { rp.reply(String(t)); ok = true; } } catch (e) {} }
+    var d = new Date(new Date().getTime() + 9 * 3600000);
+    kwDelLast = (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + " " + d.getUTCHours() + ":" + kstPad(d.getUTCMinutes()) +
+        " [" + roomLabel(room) + "] " + (ok ? "보냄 ✅" : "못 보냄 ❌");
+    if (!ok) kwLastErr = "삭제 알림을 " + to + " 에 못 보냈어요 (그 방에서 한 번 말이 오가면 보낼 길이 생겨요)";
+    return ok;
 }
 
 // 로더가 준 방 목록 (비어 있으면 본체 기본값)

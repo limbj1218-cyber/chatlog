@@ -42,9 +42,9 @@ globalThis.Projects = { getSelf: () => ({
     directory: dirObj(PROJ.replace(/\\/g, "/")),
     getDataDirectory: () => dirObj(path.join(PROJ, "data").replace(/\\/g, "/"))
 }) };
-let sent = [], compiled = 0;
+let sent = [], compiled = 0, botSendFail = false;
 globalThis.BotManager = { getCurrentBot: () => ({
-    send: (r, m) => { sent.push(r + "|" + m); return true; },
+    send: (r, m) => { if (botSendFail) return false; sent.push(r + "|" + m); return true; },
     compile: () => { compiled++; return true; }
 }) };
 globalThis.Chat = { findRoom: () => null };
@@ -224,6 +224,37 @@ t("성공 뒤 경고 없음", (r = say("x", "/오토3", "오토3")).indexOf("⚠
 await flush();
 saved = JSON.parse(fs.readFileSync(path.join(PROJ, "data", "일일기록.json"), "utf8"));
 t("폰 파일에 오늘 기록", saved.days["오토3"].lines.some((l) => l.indexOf("11분 뒤") !== -1), saved.days);
+
+// ── 7. 삭제 감지 알림은 오토워커 조교방으로만 (2026-12-03) ──
+t("로더 코어 core-1203", say("x", "/오토3로더", "오토3").indexOf("core-1203") !== -1);
+globalThis.KakaoDB = { isConnected: true };
+const jl = (a) => ({ size: () => a.length, get: (i) => a[i] });
+const kroom = (name) => ({ name, customName: null, send: (m) => { sent.push(name + "|" + m); return true; },
+    getMembers: () => jl([{ id: "1", name: "원래있던분", isMe: false }]) });
+const kev = (fn, rn, e) => { sent = []; main[fn](Object.assign({ room: kroom(rn) }, e)); return sent.join("\n"); };
+const KU = (id, name) => ({ id: String(id), name, isMe: false });
+const KM = (id, name, text) => ({ senderId: String(id), sender: KU(id, name), text, type: "TEXT", isMine: false });
+botSendFail = true;   // 먼저 말 걸기가 안 돼도 조교방에서 받은 마지막 메시지의 방으로 보낸다 (지운 방에는 안 보낸다)
+r = kev("onKakaoMessageDeleted", "오토3", { message: KM(9, "영희", "대신 가는 말") });
+t("봇 send 가 안 되면 조교방 마지막 메시지 방으로", r === JO + "|🗑️ [오토3사담방] 영희님이 메시지를 지웠어요\n대신 가는 말", r);
+botSendFail = false;
+t("/감지 에 받는 방", (r = say("x", "/감지", "오토3")).indexOf("삭제 알림 → 오토워커 조교방") !== -1 && r.indexOf("보냄 ✅") !== -1, r);
+r = kev("onKakaoMessageDeleted", "오토3", { message: KM(9, "영희", "지운 말") });
+t("오토3 삭제 → 조교방으로 (봇 send)", r === JO + "|🗑️ [오토3사담방] 영희님이 메시지를 지웠어요\n지운 말", r);
+kev("onKakaoMessage", JO, { message: KM(5, "조교", "안녕") });     // 조교방 카톡 DB 방을 알게 된다
+botSendFail = true;
+r = kev("onKakaoMessageDeleted", "오토3프프", { message: KM(9, "영희", "프반에서 지움") });
+t("오토3프프 삭제 → 조교방 (카톡 DB 방)", r === JO + "|🗑️ [오토3프반] 영희님이 메시지를 지웠어요\n프반에서 지움", r);
+r = kev("onKakaoMessageDeleted", JO, { message: KM(5, "조교", "조교방 말") });
+t("조교방에서 지운 건 안 알림", r === "", r);
+botSendFail = false;
+t("입장 환영은 그 방에 그대로", kev("onKakaoMemberJoined", "오토3", { members: jl([KU(77, "새학생")]) }).indexOf("오토3|새학생님 어서오세요") === 0);
+r = kev("onKakaoMessageDeleted", "오토2", { message: KM(9, "x", "남의 방") });
+t("다른 봇 방 삭제는 무시", r === "", r);
+say("후파", "/감지 삭제 끄기", "오토3");
+t("오토3 에서 끄면 오토3 삭제는 안 알림", kev("onKakaoMessageDeleted", "오토3", { message: KM(9, "영희", "또 지움") }) === "");
+t("오토3프프 는 그대로", kev("onKakaoMessageDeleted", "오토3프프", { message: KM(9, "영희", "또 지움") }).indexOf(JO + "|") === 0);
+t("/감지 에 마지막 보냄", say("x", "/감지", JO).indexOf("보냄 ✅") !== -1);
 
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });
