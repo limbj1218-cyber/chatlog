@@ -45,6 +45,7 @@ if NAME != '오토봇':   # 머리 주석의 파일 이름도 맞춘다
     rep('make_neon_auto.py 로 다시', 'make_neon_auto.py %s 로 다시' % NAME)
 
 # ── 1. 파일·네트워크·백그라운드 ──
+HAS_GH = 'function ghPutFile(' in s   # 오토봇3: 매일 대화 요약을 깃헙에 올린다 (2026-12-03)
 cut('// ═══════════════ 앱 호환 계층 ═══════════════',
     '// ═══════════════ 자동응답 데이터 ═══════════════',
 r'''// ═══════════════ 앱 호환 계층 (StarLight NeonJS) ═══════════════
@@ -91,6 +92,38 @@ function runAsync(fn) {
 }
 
 ''')
+
+if HAS_GH:   # 깃헙에 파일 올리기 — 메신저봇R 판의 스레드+java.net 대신 fetch (await 하는 동안 다른 메시지는 그대로 처리된다)
+    rep('// ═══════════════ 자동응답 데이터 ═══════════════',
+r'''/**
+ * 깃헙 저장소에 파일 하나를 올린다 (있으면 덮어쓴다). 끝나면 done(ok, code, note).
+ * 메신저봇R 판은 스레드에서 java.net 으로 하고, 여기서는 fetch 를 기다리지 않고 돌려 둔다.
+ */
+function ghPutFile(path, text, message, token, done) {
+    (async function () {
+        var out = { ok: false, code: 0, note: "" };
+        try {
+            var f = PLAT.fetch || fetch;
+            var url = ghContentsUrl(path);
+            var hd = { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "User-Agent": "autobot3" };
+            var sha = null;
+            var g = await f(url + "?ref=" + SUMMARY_BRANCH, { headers: hd });
+            if (g.status === 200) { try { sha = JSON.parse(String(await g.text())).sha; } catch (e) {} }
+            var b = { message: message, branch: SUMMARY_BRANCH, content: b64utf8(text) };
+            if (sha) b.sha = sha;
+            var r = await f(url, { method: "PUT", body: JSON.stringify(b), headers: {
+                "Authorization": hd.Authorization, "Accept": hd.Accept, "User-Agent": hd["User-Agent"],
+                "Content-Type": "application/json; charset=utf-8" } });
+            out.code = r.status;
+            out.ok = r.status === 200 || r.status === 201;
+            if (!out.ok) out.note = String(await r.text()).substring(0, 150);
+        } catch (e) { out.note = String(e); }
+        try { done(out.ok, out.code, out.note); } catch (e) {}
+    })();
+    return true;
+}
+
+// ═══════════════ 자동응답 데이터 ═══════════════''')
 
 if NAME != '오토봇':   # 캐시 파일 이름도 봇 이름으로 (메신저봇R 판·로더 코어의 가져오기와 같게)
     rep('var CACHE_FILE = "오토봇캐시.json";', 'var CACHE_FILE = "%s캐시.json";' % NAME)

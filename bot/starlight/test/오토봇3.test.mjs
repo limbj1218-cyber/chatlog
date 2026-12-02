@@ -17,6 +17,15 @@ const BODY = fs.readFileSync(path.join(SRC, "오토봇3.js"), "utf8");
 const DATA = fs.readFileSync("bot/오토봇3데이터.json", "utf8");
 const CORE = fs.readFileSync(path.join(SRC, "오토봇3로더코어.js"), "utf8");
 
+// 날짜를 넘겨 보려고 시계를 밀 수 있게 한다 (본체는 new Date() 로 지금 시각을 읽는다)
+const RealDate = Date;
+let shift = 0;
+globalThis.Date = class extends RealDate {
+    constructor(...a) { if (a.length === 0) super(RealDate.now() + shift); else super(...a); }
+    static now() { return RealDate.now() + shift; }
+};
+const kstDate = (ms) => new RealDate(ms + 9 * 3600000).toISOString().substring(0, 10);
+
 let ok = 0, bad = 0;
 function t(n, c, i) { if (c) ok++; else { bad++; console.log("FAIL", n, i === undefined ? "" : JSON.stringify(i)); } }
 
@@ -42,10 +51,25 @@ globalThis.Chat = { findRoom: () => null };
 const realSetTimeout = setTimeout;
 globalThis.setTimeout = (fn) => realSetTimeout(fn, 0);
 let fetchLog = [];
-globalThis.fetch = async (url) => {
+// 가짜 깃헙 Contents API — 올린 파일을 모아 둔다
+let gh = {}, puts = [], putFail = 0;
+globalThis.fetch = async (url, opt) => {
     const u = decodeURIComponent(url.split("?")[0]);
-    fetchLog.push(u);
     const R = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => body });
+    if (u.indexOf("https://api.github.com/repos/limbj1218-cyber/chatlog/contents/") === 0) {
+        const p = u.substring("https://api.github.com/repos/limbj1218-cyber/chatlog/contents/".length);
+        const auth = opt && opt.headers && opt.headers.Authorization;
+        if (auth !== "Bearer ghp_TESTTOKEN1234567890abcd") return R(401, '{"message":"Bad credentials"}');
+        if (!opt || !opt.method || opt.method === "GET") return gh[p] ? R(200, JSON.stringify({ sha: gh[p].sha })) : R(404, "{}");
+        if (putFail > 0) { putFail--; return R(500, '{"message":"boom"}'); }
+        const b = JSON.parse(opt.body);
+        if (gh[p] && b.sha !== gh[p].sha) return R(409, '{"message":"sha"}');
+        const text = Buffer.from(b.content, "base64").toString("utf8");
+        gh[p] = { sha: "s" + puts.length, text };
+        puts.push({ path: p, text, message: b.message });
+        return R(gh[p] && b.sha ? 200 : 201, "{}");
+    }
+    fetchLog.push(u);
     if (u.endsWith("/bot/오토봇3데이터.json")) return R(200, DATA);
     if (u.endsWith("/bot/starlight/오토봇3로더코어.js")) return R(200, CORE);
     if (u.endsWith("/bot/starlight/오토봇3.js")) return R(200, BODY);
@@ -78,7 +102,7 @@ t("/오토3로더", r.indexOf("오토봇3 로더 상태") !== -1 && /본체: \d{
 t("/오토 (오토봇 진단) 에는 답하지 않음", say("x", "/오토", "오토3") === "");
 t("/오토로더·/오토업데이트 에도 무반응", say("후파", "/오토로더", "오토3") === "" && say("후파", "/오토업데이트", "오토3") === "");
 r = say("x", "/오토3", "오토3");
-t("/오토3 진단", r.indexOf("🤖 오토봇3 v1202-1s") !== -1 && r.indexOf("방 [오토3] 동작 중 ✅") !== -1, r);
+t("/오토3 진단", r.indexOf("🤖 오토봇3 v12") !== -1 && r.indexOf("방 [오토3] 동작 중 ✅") !== -1, r);
 
 // 기존 봇과 완전히 따로 — 이름이 같은 /내정보 는 오토봇3 방에서만
 t("/내정보 (오토3·조교방)", say("x", "/내정보", "오토3").indexOf("오토봇3 로더") !== -1 && say("x", "/내정보", JO).indexOf("오토봇3 로더") !== -1);
@@ -131,6 +155,75 @@ t("관리자 아니면 무시", say("철수", "/오토3업데이트", "오토3")
 say("후파", "/오토3업데이트", "오토3");
 await flush(); await flush();
 t("업데이트 답장에 /오토3 진단", sent.join("\n").indexOf("🤖 오토봇3 v") !== -1, sent);
+
+// ── 6. 매일 대화 요약 (2026-12-03) ──
+const today = kstDate(RealDate.now());
+const yday = kstDate(RealDate.now() - 86400000);
+r = say("x", "/요약", "오토3");
+t("/요약 = 페이지 주소", r.indexOf("https://limbj1218-cyber.github.io/chatlog/rooms/" + encodeURIComponent("오토3") + "/") !== -1, r);
+t("/요약 조교방에서도", say("x", "/요약", JO).indexOf("오토3사담방") !== -1);
+t("/요약 다른 방 무반응", say("x", "/요약", "오토2") === "");
+t("/요약올리기 관리자 아니면 무반응", say("철수", "/요약올리기", JO) === "");
+r = say("후파", "/요약올리기", JO);
+t("토큰 없으면 안내", r.indexOf("오토3토큰") !== -1 && puts.length === 0, r);
+t("진단에 토큰 없음", say("x", "/오토3", "오토3").indexOf("토큰 없음") !== -1);
+
+// 토큰 넣기 — 관리자만, 기록에 안 남는다
+t("토큰: 관리자 아니면 무반응", say("철수", "/오토3토큰 ghp_TESTTOKEN1234567890abcd", JO) === "" &&
+    !fs.existsSync(path.join(PROJ, "data", "요약토큰.txt")));
+t("토큰: 모양이 아니면 거절", say("후파", "/오토3토큰 abc", JO).indexOf("모양") !== -1);
+r = say("후파", "/오토3토큰 ghp_TESTTOKEN1234567890abcd", JO);
+t("토큰 저장", r.indexOf("저장했어요") !== -1 && r.indexOf("ghp_") === -1 &&
+    fs.readFileSync(path.join(PROJ, "data", "요약토큰.txt"), "utf8") === "ghp_TESTTOKEN1234567890abcd", r);
+t("토큰 상태는 값 비공개", (r = say("후파", "/오토3토큰", JO)).indexOf("있음") !== -1 && r.indexOf("ghp_") === -1, r);
+t("토큰 메시지는 삭제내역에 없음", say("x", "/삭제내역", JO).indexOf("ghp_") === -1);
+
+// 오늘 대화를 지금 올리기
+say("영희", "오늘 강의 몇 시예요?", "오토3");
+say("철수", "밤 9시요\n줌 링크는 공지에", "오토3");
+say("영희", "프반 이야기", "오토3프프");
+say("영희", "내 토큰 ghp_ABCDEFGHIJKLMNOPQRSTUVWX 이거", "오토3");
+say("후파", "/요약올리기", JO);
+await flush();
+t("chats/오토3-오늘.txt 올림", puts.length === 1 && puts[0].path === "chats/오토3-" + today + ".txt", puts.map((p) => p.path));
+const up = puts.length ? puts[0].text : "";
+t("카톡 내보내기 꼴 + 한글 그대로", /\[영희\] \[오[전후] \d{1,2}:\d\d\] 오늘 강의 몇 시예요\?/.test(up) && up.indexOf("줌 링크는 공지에") !== -1, up);
+t("명령(/…)은 빠짐", up.indexOf("/요약") === -1 && up.indexOf("/등록") === -1 && up.indexOf("/오토3") === -1, up);
+t("오토3프프 대화는 안 모음", up.indexOf("프반 이야기") === -1);
+t("토큰은 가림", up.indexOf("ghp_ABC") === -1 && up.indexOf("[비밀토큰]") !== -1);
+t("올린 뒤 답장", sent.join("\n").indexOf("✅ 오토3사담방 오늘 대화") !== -1, sent);
+t("진단: 마지막 올림", say("x", "/오토3", "오토3").indexOf("마지막 올림") !== -1);
+
+// 날짜가 바뀌면 첫 메시지 때 전날 것을 올린다
+shift = 86400000;
+say("영희", "새 날 첫 말", "오토3");
+await flush();
+t("날짜 바뀜 → 어제 것 올림 (덮어쓰기)", puts.length === 2 && puts[1].path === "chats/오토3-" + today + ".txt" &&
+    puts[1].text.indexOf("오늘 강의 몇 시예요") !== -1 && puts[1].text.indexOf("새 날 첫 말") === -1, puts.map((p) => p.path));
+await flush();
+let saved = JSON.parse(fs.readFileSync(path.join(PROJ, "data", "일일기록.json"), "utf8"));
+t("새 날 기록 1줄, 남은 일 없음", saved.days["오토3"].date === kstDate(RealDate.now() + shift) &&
+    saved.days["오토3"].lines.length === 1 && Object.keys(saved.pend).length === 0, saved);
+
+// 못 올리면 남겨 두었다가 10분 뒤 다시
+shift = 2 * 86400000;
+putFail = 1;
+say("영희", "셋째 날", "오토3");
+await flush();
+t("실패하면 남겨 둠", puts.length === 2 && (r = say("x", "/오토3", "오토3")).indexOf("못 올린 날 1개") !== -1, r);
+say("영희", "곧바로 또", "오토3");
+await flush();
+t("10분 안엔 다시 안 함", puts.length === 2);
+shift += 11 * 60000;
+say("영희", "11분 뒤", "오토3");
+await flush(); await flush();
+t("10분 뒤 다시 → 성공", puts.length === 3 && puts[2].text.indexOf("새 날 첫 말") !== -1, puts.map((p) => p.path));
+t("성공 뒤 경고 없음", (r = say("x", "/오토3", "오토3")).indexOf("⚠️") === -1, r);
+
+// 다시 불러와도 (업데이트·재시작) 그날 기록이 이어진다
+await flush();
+saved = JSON.parse(fs.readFileSync(path.join(PROJ, "data", "일일기록.json"), "utf8"));
+t("폰 파일에 오늘 기록", saved.days["오토3"].lines.some((l) => l.indexOf("11분 뒤") !== -1), saved.days);
 
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });

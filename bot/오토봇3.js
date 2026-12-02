@@ -9,6 +9,9 @@
  *    /오토3    → 진단 (방 인식·데이터 상태·버전) — 모든 방에서 동작
  *    /삭제내역 /삭제내역1 /삭제내역2 → 보관된 대화 되짚어보기 (오토워커 조교방에서만, 누구나)
  *    /닉변감지 → 이 방에서 대화명을 바꾼 사람 (처음 이름 → … → 지금 이름, 누구나)
+ *    /요약     → 매일 대화 요약 페이지 주소 (누구나)
+ *    /요약올리기 → 오늘 대화를 지금 바로 올려 페이지를 갱신 (SUMMARY_ADMINS)
+ *    /오토3토큰 <깃헙 토큰> → 요약을 올릴 때 쓰는 토큰을 폰에 저장 (SUMMARY_ADMINS, 그냥 /오토3토큰 은 상태)
  *
  *    [오토워커 조교방]  /등록_명령어_할말 → 오토3·오토3프프에서 반응
  *                      /프반_명령어_할말 → 오토3프프에서만 반응
@@ -23,6 +26,10 @@
  *       메시지 흐름에서 네트워크를 쓰면 봇이 멈추기 때문이다. 앱을 지우면 같이 사라진다.
  *       고정 트리거와 이름이 겹치면 등록을 거절한다 (고정을 덮어쓸 수 없다).
  *
+ *  ◆ 매일 대화 요약 (2026-12-03): SUMMARY_ROOMS(오토3) 의 대화를 날짜별로 모아 두었다가
+ *    날짜가 바뀐 뒤 그 방의 첫 메시지 때 전날 것을 깃헙 chats/방이름-날짜.txt 로 올린다
+ *    → 벽타기 워크플로우(summarize.yml)가 클로드로 rooms/방이름/ 페이지를 갱신한다.
+ *
  *  ◆ 카페 새글 알림은 이 봇에 없다 — 별도 스크립트 bot/카페봇.js 가 담당한다.
  *    (네트워크·타이머가 얽힌 쪽을 같이 두면 문제가 생겼을 때 자동응답까지 느려진다)
  *
@@ -36,7 +43,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1202-1";
+var BOT_VER = "1203-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -116,6 +123,21 @@ function roomLabels(rooms) {
     for (var i = 0; i < rooms.length; i++) out.push(roomLabel(rooms[i]));
     return out.join("·");
 }
+
+// ── 매일 대화 요약 페이지 (2026-12-03, 사용자: 오토3 방 대화를 매일 요약해 깃헙 페이지로) ──
+// 그날 대화를 폰에 모아 두었다가, 날짜(한국 시간)가 바뀐 뒤 그 방의 첫 메시지 때 전날 것을
+// 깃헙 chats/방이름-날짜.txt 로 올린다 → .github/workflows/summarize.yml 이 rooms/방이름/ 페이지를 갱신.
+var SUMMARY_ROOMS = ["오토3"];                  // 요약할 방
+var SUMMARY_ADMINS = ["후파", "임병진"];         // /요약올리기·/오토3토큰 (대화명에 들어 있으면)
+var SUMMARY_REPO = "limbj1218-cyber/chatlog";
+var SUMMARY_BRANCH = "main";
+var SUMMARY_PAGE_BASE = "https://limbj1218-cyber.github.io/chatlog/rooms/";
+var SUMMARY_FILE = "일일기록.json";             // 오늘 대화 + 아직 못 올린 날 (폰 파일)
+var SUMMARY_TOKEN_FILE = "요약토큰.txt";         // 깃헙 토큰 — chatlog 저장소 Contents 읽기/쓰기
+var SUMMARY_FLUSH_EVERY = 10;                  // 몇 줄마다 폰에 저장할지
+var SUMMARY_DAY_MAX = 20000;                   // 하루 최대 줄 수
+var SUMMARY_KEEP_DAYS = 7;                     // 못 올린 날을 며칠까지 들고 있을지
+var SUMMARY_RETRY_MIN = 10;                    // 못 올렸으면 몇 분 뒤(다음 메시지 때) 다시
 // ────────────────────────────────────────────────────────
 
 var REFRESH_MS = REFRESH_MIN * 60 * 1000;
@@ -239,6 +261,76 @@ function runAsync(fn) {
     } catch (e) {}
     try { fn(); } catch (e) {}
     return false;
+}
+
+/** 스레드만 띄운다 — 못 띄우면 false (그 자리에서 돌리지 않는다: 네트워크라 봇이 멈춘다) */
+function startThread(fn) {
+    var body = function () { try { fn(); } catch (e) {} };
+    try {
+        var t = new java.lang.Thread(body);
+        t.setDaemon(true); t.start();
+        return true;
+    } catch (e) {}
+    try {
+        var t2 = new java.lang.Thread(new JavaAdapter(java.lang.Runnable, { run: body }));
+        t2.setDaemon(true); t2.start();
+        return true;
+    } catch (e) {}
+    return false;
+}
+
+/** 깃헙 API 요청 (백그라운드 스레드 안에서만 부를 것) → { code, body } */
+function ghHttp(method, url, token, bodyStr) {
+    var conn = new java.net.URL(url).openConnection();
+    conn.setRequestMethod(method);
+    conn.setRequestProperty("Authorization", "Bearer " + token);
+    conn.setRequestProperty("Accept", "application/vnd.github+json");
+    conn.setRequestProperty("User-Agent", "autobot3");
+    conn.setConnectTimeout(15000);
+    conn.setReadTimeout(30000);
+    if (bodyStr) {
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        var os = conn.getOutputStream();
+        os.write(new java.lang.String(bodyStr).getBytes("UTF-8"));
+        os.close();
+    }
+    var code = conn.getResponseCode();
+    var is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+    var sb = new java.lang.StringBuilder();
+    if (is) {
+        var br = new java.io.BufferedReader(new java.io.InputStreamReader(is, "UTF-8"));
+        var line;
+        while ((line = br.readLine()) !== null) sb.append(line);
+        br.close();
+    }
+    conn.disconnect();
+    return { code: Number(code), body: String(sb.toString()) };
+}
+
+/**
+ * 깃헙 저장소에 파일 하나를 올린다 (있으면 덮어쓴다). 백그라운드에서 하고 끝나면 done(ok, code, note).
+ * ※ 메시지 흐름에서 기다리지 않는다 — 스레드를 못 만들면 올리지 않고 실패로 알린다
+ */
+function ghPutFile(path, text, message, token, done) {
+    var started = startThread(function () {
+        var out = { ok: false, code: 0, note: "" };
+        try {
+            var url = ghContentsUrl(path);
+            var sha = null;
+            var g = ghHttp("GET", url + "?ref=" + SUMMARY_BRANCH, token, null);
+            if (g.code === 200) { try { sha = JSON.parse(g.body).sha; } catch (e) {} }
+            var b = { message: message, branch: SUMMARY_BRANCH, content: b64utf8(text) };
+            if (sha) b.sha = sha;
+            var r = ghHttp("PUT", url, token, JSON.stringify(b));
+            out.code = r.code;
+            out.ok = r.code === 200 || r.code === 201;
+            if (!out.ok) out.note = String(r.body).substring(0, 150);
+        } catch (e) { out.note = String(e); }
+        try { done(out.ok, out.code, out.note); } catch (e) {}
+    });
+    if (!started) { try { done(false, 0, "백그라운드 스레드를 못 만들어요"); } catch (e) {} }
+    return started;
 }
 
 // ═══════════════ 자동응답 데이터 ═══════════════
@@ -818,6 +910,285 @@ function logText(targetRoom, around) {
     return out;
 }
 
+// ═══════════════ 매일 대화 요약 (2026-12-03) ═══════════════
+// SUMMARY_ROOMS 의 대화를 날짜별로 모아 두었다가(폰 파일 SUMMARY_FILE), 날짜가 바뀐 뒤 그 방의 첫 메시지 때
+// 전날 것을 깃헙 chats/방이름-날짜.txt 로 올린다 → 벽타기 워크플로우가 rooms/방이름/ 페이지를 갱신하고 원본은 지운다.
+// 올리기는 백그라운드(ghPutFile)에서만 한다. 못 올리면 SUMMARY_RETRY_MIN 분 뒤 다음 메시지 때 다시 한다.
+// 시각·날짜는 한국 시간으로 직접 계산한다 (엔진의 getHours 시간대가 어긋난 단말기가 있었다 — 게임봇 알림에서 겪음).
+// "/" 로 시작하는 명령은 모으지 않는다 (토큰을 넣는 /오토3토큰 도 그래서 안 남는다).
+
+var SUM = null;           // { days: { 방: {date, lines} }, pend: { "방|날짜": {room, date, lines} }, last: { 방: {...} } }
+var sumSince = 0;         // 마지막 저장 뒤 쌓인 줄 수
+var sumSaving = false;
+var sumDirty = false;
+var sumBusy = {};         // 올리는 중인 "방|날짜"
+var sumLastTry = 0;
+var sumTok = null;        // 토큰 (null = 아직 안 읽음)
+var lastSumErr = null;
+
+function sumPath(name) {
+    if (BASE_DIR) return BASE_DIR + "/" + name;
+    return BASE_DIR === "" ? name : null;   // StarLight 판은 이름만 (data 폴더)
+}
+
+function kstPad(n) { return n < 10 ? "0" + n : String(n); }
+
+/** 한국 날짜 "2026-12-03" */
+function kstDateOf(ms) {
+    var d = new Date(ms + 9 * 3600000);
+    return d.getUTCFullYear() + "-" + kstPad(d.getUTCMonth() + 1) + "-" + kstPad(d.getUTCDate());
+}
+
+/** 한국 시각 "오후 3:24" (카톡 내보내기와 같은 꼴) */
+function kstClockOf(ms) {
+    var d = new Date(ms + 9 * 3600000), h = d.getUTCHours();
+    var hh = h % 12; if (hh === 0) hh = 12;
+    return (h < 12 ? "오전 " : "오후 ") + hh + ":" + kstPad(d.getUTCMinutes());
+}
+
+function sumSafe(room) { return String(room).replace(/[\\\/:*?"<>|]/g, "_"); }
+
+function sumPageUrl(room) { return SUMMARY_PAGE_BASE + encodeURIComponent(sumSafe(room)) + "/"; }
+
+function ghContentsUrl(path) {
+    var segs = String(path).split("/");
+    for (var i = 0; i < segs.length; i++) segs[i] = encodeURIComponent(segs[i]);
+    return "https://api.github.com/repos/" + SUMMARY_REPO + "/contents/" + segs.join("/");
+}
+
+/** 문자열 → UTF-8 → Base64 (깃헙 Contents API 는 내용을 Base64 로 받는다) */
+function b64utf8(str) {
+    var T = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    var bytes = [], i, c;
+    str = String(str);
+    for (i = 0; i < str.length; i++) {
+        c = str.charCodeAt(i);
+        if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {
+            var d2 = str.charCodeAt(i + 1);
+            if (d2 >= 0xdc00 && d2 <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (d2 - 0xdc00); i++; }
+        }
+        if (c < 0x80) bytes.push(c);
+        else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+        else if (c < 0x10000) bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+        else bytes.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    var out = [], n = bytes.length;
+    for (i = 0; i < n; i += 3) {
+        var b0 = bytes[i], b1 = i + 1 < n ? bytes[i + 1] : -1, b2 = i + 2 < n ? bytes[i + 2] : -1;
+        out.push(T.charAt(b0 >> 2) + T.charAt(((b0 & 3) << 4) | (b1 < 0 ? 0 : b1 >> 4)) +
+            (b1 < 0 ? "=" : T.charAt(((b1 & 15) << 2) | (b2 < 0 ? 0 : b2 >> 6))) +
+            (b2 < 0 ? "=" : T.charAt(b2 & 63)));
+    }
+    return out.join("");
+}
+
+/** 토큰류는 남기지 않는다 */
+function sumScrub(s) {
+    return String(s)
+        .replace(/github_pat_[A-Za-z0-9_]{20,}/g, "[비밀토큰]")
+        .replace(/gh[pousr]_[A-Za-z0-9]{20,}/g, "[비밀토큰]")
+        .replace(/sk-ant-[A-Za-z0-9_\-]{20,}/g, "[비밀토큰]")
+        .replace(/sk-[A-Za-z0-9]{30,}/g, "[비밀토큰]");
+}
+
+function sumIsAdmin(sender) {
+    for (var i = 0; i < SUMMARY_ADMINS.length; i++) {
+        if (SUMMARY_ADMINS[i] && String(sender).indexOf(SUMMARY_ADMINS[i]) !== -1) return true;
+    }
+    return false;
+}
+
+function sumLoad() {
+    if (SUM) return SUM;
+    SUM = { days: {}, pend: {}, last: {} };
+    var p = sumPath(SUMMARY_FILE);
+    if (p) {
+        try {
+            var s = fileRead(p);
+            if (s) {
+                var o = JSON.parse(s);
+                if (o && typeof o === "object") {
+                    SUM.days = o.days || {};
+                    SUM.pend = o.pend || {};
+                    SUM.last = o.last || {};
+                }
+            }
+        } catch (e) { lastSumErr = "기록 파일을 못 읽음: " + e; }
+    }
+    return SUM;
+}
+
+/** 폰에 저장 (백그라운드). 저장하는 동안 또 바뀌면 끝난 뒤 한 번 더 쓴다 */
+function sumSave() {
+    var p = sumPath(SUMMARY_FILE);
+    if (!p) return;
+    sumDirty = true;
+    if (sumSaving) return;
+    sumSaving = true;
+    runAsync(function () {
+        try {
+            while (sumDirty) {
+                sumDirty = false;
+                if (!fileWrite(p, JSON.stringify(sumLoad()))) lastSumErr = "폰에 저장을 못 했어요";
+            }
+        } catch (e) { lastSumErr = "저장: " + e; }
+        sumSaving = false;
+    });
+}
+
+function sumToken() {
+    if (sumTok === null) {
+        var p = sumPath(SUMMARY_TOKEN_FILE), t = p ? fileRead(p) : null;
+        sumTok = t ? String(t).replace(/\s+/g, "") : "";
+    }
+    return sumTok;
+}
+
+/** 메시지 하나를 그날 기록에 더한다. 날짜가 바뀌었으면 전날 것을 올릴 차례로 넘기고 올린다 */
+function sumNote(room, sender, msg) {
+    if (SUMMARY_ROOMS.indexOf(room) === -1) return;
+    var all = sumLoad();
+    var now = new Date().getTime();
+    var today = kstDateOf(now);
+    var day = all.days[room];
+    if (!day || day.date !== today) {
+        if (day && day.lines && day.lines.length > 0) {
+            all.pend[room + "|" + day.date] = { room: room, date: day.date, lines: day.lines };
+            // 너무 오래 못 올린 날은 버린다 (폰 파일이 끝없이 커지지 않게)
+            var old = kstDateOf(now - SUMMARY_KEEP_DAYS * 86400000);
+            for (var k in all.pend) {
+                if (all.pend.hasOwnProperty(k) && all.pend[k].date < old) delete all.pend[k];
+            }
+        }
+        day = all.days[room] = { date: today, lines: [] };
+        sumLastTry = 0;            // 바뀐 날엔 기다리지 않고 바로 올린다
+        sumSave();
+    }
+    var text = String(msg);
+    if (text.replace(/^\s+/, "").charAt(0) !== PREFIX && day.lines.length < SUMMARY_DAY_MAX) {
+        day.lines.push(sumScrub("[" + sender + "] [" + kstClockOf(now) + "] " + text));
+        if (++sumSince >= SUMMARY_FLUSH_EVERY) { sumSince = 0; sumSave(); }
+    }
+    sumKick(now);
+}
+
+/** 못 올린 날이 있으면 올린다 (백그라운드) */
+function sumKick(now) {
+    if (now - sumLastTry < SUMMARY_RETRY_MIN * 60000) return;
+    var all = sumLoad(), keys = [];
+    for (var k in all.pend) {
+        if (all.pend.hasOwnProperty(k) && !sumBusy[k]) keys.push(k);
+    }
+    if (keys.length === 0) return;
+    sumLastTry = now;
+    var tok = sumToken();
+    if (!tok) { lastSumErr = "깃헙 토큰이 없어요 (/오토3토큰)"; return; }
+    keys.sort();
+    for (var i = 0; i < keys.length; i++) sumPutDay(all.pend[keys[i]], tok, null);
+}
+
+/** 하루치를 chats/방-날짜.txt 로 올린다. 다 되면 done(ok, code, note) */
+function sumPutDay(p, tok, done) {
+    var key = p.room + "|" + p.date;
+    sumBusy[key] = true;
+    var path = "chats/" + sumSafe(p.room) + "-" + p.date + ".txt";
+    ghPutFile(path, p.lines.join("\n") + "\n", "요약: " + p.room + " " + p.date, tok,
+        function (ok, code, note) {
+            sumBusy[key] = false;
+            var all = sumLoad();
+            all.last[p.room] = { date: p.date, ok: ok, code: code, n: p.lines.length, at: new Date().getTime() };
+            if (ok) {
+                if (all.pend[key] === p) delete all.pend[key];
+                lastSumErr = null;
+            } else {
+                lastSumErr = "올리기 실패 " + p.date + " (HTTP " + code + ")" +
+                    (note ? " " + String(note).substring(0, 80) : "");
+            }
+            sumSave();
+            if (done) done(ok, code, note);
+        });
+}
+
+/** "12/03 00:05" (한국 시간) */
+function kstShort(ms) {
+    var d = new Date(ms + 9 * 3600000);
+    return kstPad(d.getUTCMonth() + 1) + "/" + kstPad(d.getUTCDate()) + " " +
+        kstPad(d.getUTCHours()) + ":" + kstPad(d.getUTCMinutes());
+}
+
+/** /오토3 진단에 붙일 줄 — 요약 방이면 한 줄, 문제가 있으면 ⚠️ 줄 */
+function sumDiag(room) {
+    var all = sumLoad(), out = "";
+    if (SUMMARY_ROOMS.indexOf(room) !== -1) {
+        var day = all.days[room], last = all.last[room];
+        out += "\n요약 오늘 " + (day && day.date === kstDateOf(new Date().getTime()) ? day.lines.length : 0) + "줄" +
+            (last ? " · 마지막 올림 " + last.date.substring(5).replace("-", "/") + (last.ok ? " ✅" : " ❌") : "");
+    }
+    var pend = 0;
+    for (var k in all.pend) if (all.pend.hasOwnProperty(k)) pend++;
+    if (!sumToken()) out += "\n⚠️ 요약: 깃헙 토큰 없음 (/오토3토큰)";
+    if (pend > 0) out += "\n⚠️ 요약: 못 올린 날 " + pend + "개";
+    if (lastSumErr) out += "\n⚠️ 요약: " + lastSumErr;
+    return out;
+}
+
+/** /오토3토큰 [토큰] — 관리자만 (아니면 조용히) */
+function sumTokenCmd(arg) {
+    var p = sumPath(SUMMARY_TOKEN_FILE);
+    var t = String(arg || "").replace(/\s+/g, "");
+    if (!t) {
+        return "🔑 요약 토큰: " + (sumToken() ? "있음 ✅ (값은 비공개)" : "없음 ❌") + "\n" +
+            "넣기: " + PREFIX + "오토3토큰 <깃헙 토큰>\n" +
+            "(chatlog 저장소 Contents 읽기/쓰기 권한 — 넣은 뒤 그 메시지는 지워 주세요)";
+    }
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) return "깃헙 토큰 모양이 아니에요 (github_pat_… 또는 ghp_…)";
+    if (!p || !fileWrite(p, t)) return "폰에 저장을 못 했어요.";
+    sumTok = t;
+    lastSumErr = null;
+    sumLastTry = 0;
+    return "✅ 요약 토큰을 저장했어요 (값은 비공개).\n방에 남은 토큰 메시지는 꼭 지워 주세요.";
+}
+
+/** /요약 · /요약올리기 — 처리했으면 true */
+function sumCommand(room, text, sender, replier) {
+    if (SUMMARY_ROOMS.length === 0) return false;
+    if (text === PREFIX + "요약") {
+        var rs = SUMMARY_ROOMS.indexOf(room) !== -1 ? [room] : SUMMARY_ROOMS, lines = [];
+        for (var i = 0; i < rs.length; i++) lines.push("📝 " + roomLabel(rs[i]) + " 대화 요약\n" + sumPageUrl(rs[i]));
+        replier.reply(lines.join("\n\n") + "\n(날짜가 바뀐 뒤 첫 대화가 오면 전날 대화가 정리돼요)");
+        return true;
+    }
+    if (text === PREFIX + "요약올리기") {
+        if (!sumIsAdmin(sender)) return true;          // 관리자가 아니면 조용히
+        var tok = sumToken();
+        if (!tok) { replier.reply(sumTokenCmd("")); return true; }
+        var all = sumLoad(), today = kstDateOf(new Date().getTime());
+        var targets = SUMMARY_ROOMS.indexOf(room) !== -1 ? [room] : SUMMARY_ROOMS, sentAny = false;
+        sumLastTry = 0;
+        sumKick(new Date().getTime());                 // 못 올린 날도 같이
+        for (var j = 0; j < targets.length; j++) {
+            var day = all.days[targets[j]];
+            if (!day || day.date !== today || day.lines.length === 0) {
+                replier.reply("📭 " + roomLabel(targets[j]) + ": 오늘 모인 대화가 없어요.");
+                continue;
+            }
+            if (sumBusy[targets[j] + "|" + today]) { replier.reply("⏳ " + roomLabel(targets[j]) + ": 올리는 중이에요."); continue; }
+            sentAny = true;
+            (function (r, n) {
+                sumPutDay({ room: r, date: today, lines: day.lines.slice() }, tok, function (ok, code, note) {
+                    try {
+                        replier.reply(ok
+                            ? "✅ " + roomLabel(r) + " 오늘 대화 " + n + "줄을 올렸어요. 2~5분 뒤 페이지가 바뀌어요\n" + sumPageUrl(r)
+                            : "❌ " + roomLabel(r) + " 올리기 실패 (HTTP " + code + ")" + (note ? "\n" + String(note).substring(0, 100) : ""));
+                    } catch (e) {}
+                });
+            })(targets[j], day.lines.length);
+        }
+        return true;
+    }
+    return false;
+}
+
 // ═══════════════ 명령어 ═══════════════
 
 /** 트리거 이름 목록을 보기 좋은 줄로 (개수 제한 포함) */
@@ -964,6 +1335,7 @@ function diagText(room, sender) {
     if (lastLogErr) out += "\n⚠️ 기록 저장: " + lastLogErr;
     if (lastRegErr) out += "\n⚠️ 등록 저장: " + lastRegErr;
     if (lastPeopleErr) out += "\n⚠️ 사람 기록: " + lastPeopleErr;
+    try { out += sumDiag(room); } catch (e) {}
     return out;
 }
 
@@ -995,11 +1367,21 @@ function response(room, msg, sender, isGroupChat, replier, who) {
         // ① 목록에 없는 방은 완전히 무시
         if (!inRooms(room)) return;
 
+        // ①-1 요약 토큰 넣기 — 대화 기록에 남지 않게 기록보다 먼저 본다
+        if (text === PREFIX + "오토3토큰" || text.indexOf(PREFIX + "오토3토큰 ") === 0) {
+            if (sumIsAdmin(sender)) replier.reply(sumTokenCmd(text.substring((PREFIX + "오토3토큰").length)));
+            return;
+        }
+
         // ①-2 누가 말했는지 적어 둔다 (닉변 감지용). hash 가 없으면 조용히 넘어간다.
         try { seePerson(room, sender, who); } catch (e) {}
 
         // ② 대화 기록 (삭제된 메시지 되짚어보기용)
         try { logMessage(room, sender, msg); } catch (e) {}
+
+        // ②-2 매일 대화 요약 — 그날 기록에 더하고, 날짜가 바뀌었으면 전날 것을 올린다 (백그라운드)
+        try { sumNote(room, sender, msg); } catch (e) { lastSumErr = String(e); }
+        if (sumCommand(room, text, sender, replier)) return;
 
         // ③ 기록 조회 — 지정한 방에서만, 누구나
         if (room === VIEW_ROOM) {
