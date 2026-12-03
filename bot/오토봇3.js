@@ -45,7 +45,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1203-10";
+var BOT_VER = "1203-12";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -147,6 +147,16 @@ var SUMMARY_PREP_MIN = 20;                     // 알리기 몇 분 전에 대�
 var SUMMARY_WAIT_MIN = 40;                     // 알릴 시각부터 정리가 끝나길 몇 분까지 기다리는지 (넘으면 그냥 알린다)
 var SUMMARY_CHECK_MIN = 2;                     // 정리가 끝났는지(올린 파일이 지워졌는지) 몇 분마다 보는지
 var SUMMARY_TICK_SEC = 30;                     // 시계가 몇 초마다 도는지
+
+// ── 닉네임 양식 안내 (2026-12-03, 사용자: 양식에 안 맞는 사람이 말하면 바꾸기 전까지 매번) ──
+// 양식 = 본명 가운데 글자를 @ 로 + ( ) 안에 디하클 닉네임. 예: 임@진(후파)
+// 대화명이 양식에 맞지 않는 사람이 NICK_RULE_ROOMS 에서 말할 때마다 안내한다 (말은 평소처럼 처리한다).
+var NICK_RULE_ROOMS = ["오토3", "오토3프프"];   // 안내할 방
+// 대화명에 이 말이 들어 있으면 안내하지 않는다 (조교·강사·스태프 — 2026-12-03 사용자: 유랑·개발남노씨·스태프)
+var NICK_RULE_SKIP = ["[조교]", "유랑", "개발남노씨", "스태프"];
+var NICK_RULE_EXAMPLE = "임@진(후파)";
+// 이름@이름(닉네임) — @·괄호는 전각(＠（）)도, 괄호 앞 띄어쓰기도 받는다
+var NICK_RULE_RE = /^[^\s@＠()（）]+[@＠][^\s@＠()（）]*\s*[(（]\s*[^()（）]*[^\s()（）][^()（）]*[)）]$/;
 // ────────────────────────────────────────────────────────
 
 var REFRESH_MS = REFRESH_MIN * 60 * 1000;
@@ -1815,6 +1825,24 @@ function shouldReportError(text) {
     return true;
 }
 
+/** 대화명이 닉네임 양식(임@진(후파))에 맞는지 — 안내할 방이 아니거나 빼 주는 사람이면 true */
+function nickRuleOk(room, sender) {
+    if (NICK_RULE_ROOMS.indexOf(room) === -1) return true;
+    var name = String(sender || "").trim();
+    if (!name) return true;
+    for (var i = 0; i < NICK_RULE_SKIP.length; i++) {
+        if (name.indexOf(NICK_RULE_SKIP[i]) !== -1) return true;
+    }
+    return NICK_RULE_RE.test(name);
+}
+
+function nickRuleText(sender) {
+    return "⚠️ " + String(sender).trim() + "님, 닉네임을 양식에 맞게 바꿔 주세요.\n" +
+        "닉네임 양식 : " + NICK_RULE_EXAMPLE + "\n" +
+        "· 본명 가운데 글자를 @ 로\n" +
+        "· ( ) 안에는 디하클 닉네임";
+}
+
 /** 봇 앱이 메시지를 받을 때마다 호출 */
 function response(room, msg, sender, isGroupChat, replier, who) {
     var text = "";
@@ -1839,6 +1867,9 @@ function response(room, msg, sender, isGroupChat, replier, who) {
 
         // ①-2 누가 말했는지 적어 둔다 (닉변 감지용). hash 가 없으면 조용히 넘어간다.
         try { seePerson(room, sender, who); } catch (e) {}
+
+        // ①-3 닉네임 양식 안내 — 양식에 안 맞으면 말할 때마다 (말은 그대로 아래에서 처리)
+        try { if (!nickRuleOk(room, sender)) replier.reply(nickRuleText(sender)); } catch (e) {}
 
         // ② 대화 기록 (삭제된 메시지 되짚어보기용)
         try { logMessage(room, sender, msg); } catch (e) {}

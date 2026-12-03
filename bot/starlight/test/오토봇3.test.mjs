@@ -89,10 +89,17 @@ function room(name) {
     return { name, isGroupChat: () => true, send: (m) => { sent.push(name + "|" + m); return true; },
         sendMedia: (p) => { roomMedia.push(name + "|" + p); return Promise.resolve(mediaResult || { error: mediaFail.has(String(p)) ? "파일 없음" : null }); } };
 }
-function say(sender, msg, rname) {
+// 닉네임 양식 안내(2026-12-03)는 양식에 안 맞는 이름(철수·영희…)이 오토3·오토3프프 에서 말할 때마다 나온다 —
+// 다른 시험이 흔들리지 않게 say() 는 그 안내를 빼고 돌려주고, sayAll() 은 전부 돌려준다.
+const NICK_MARK = "닉네임 양식 : ";
+function sayAll(sender, msg, rname) {
     sent = [];
     main.onMessage({ room: room(rname), message: msg, sender: { name: sender, id: null } });
     return sent.join("\n");
+}
+function say(sender, msg, rname) {
+    sayAll(sender, msg, rname);
+    return sent.filter((s) => s.indexOf(NICK_MARK) === -1).join("\n");
 }
 const flush = () => new Promise((r) => realSetTimeout(r, 30));
 const JO = "오토워커 조교방";
@@ -446,6 +453,28 @@ t("메뉴얼 사진은 오토3·오토3프프 에선 무반응", roomMedia.lengt
 t("메뉴얼 은 등록 거절", say("철수", "/사진 메뉴얼", JO).indexOf("고정 명령어") !== -1 &&
     say("철수", "/등록_매뉴얼_x", JO).indexOf("고정 명령어") !== -1);
 sdcard = new Set();
+
+// ── 10. 닉네임 양식 안내 — 오토3·오토3프프, 양식에 안 맞으면 말할 때마다 (2026-12-03) ──
+for (const rn of ["오토3", "오토3프프"]) {
+    r = sayAll("철수", "안녕하세요", rn);
+    t("양식 아님 → 안내 (" + rn + ")", r === rn + "|⚠️ 철수님, 닉네임을 양식에 맞게 바꿔 주세요.\n닉네임 양식 : 임@진(후파)\n· 본명 가운데 글자를 @ 로\n· ( ) 안에는 디하클 닉네임", r);
+    t("또 말해도 또 안내 (" + rn + ")", sayAll("철수", "또 왔어요", rn).indexOf(NICK_MARK) !== -1);
+}
+r = sayAll("철수", "채널톡", "오토3");
+t("안내 + 원래 응답도", r.indexOf(NICK_MARK) !== -1 && r.indexOf("pf.kakao.com") !== -1 && r.indexOf(NICK_MARK) < r.indexOf("pf.kakao.com"), r);
+for (const nm of ["임@진(후파)", "임@진 (후파)", "남궁@진(디하클)", "김@(나무)", "임＠진（후파）", "Kim@Lee(hoopa)", "임@진(후 파)"]) {
+    t("양식 맞음 → 무안내: " + nm, sayAll(nm, "안녕", "오토3") === "", sent);
+}
+for (const nm of ["임병진", "임@진", "임진(후파)", "@진(후파)", "임@진()", "임@진(후파) 1기", "후파", "임 @진(후파)"]) {
+    t("양식 아님 → 안내: " + nm, sayAll(nm, "안녕", "오토3").indexOf(NICK_MARK) !== -1, sent);
+}
+t("[조교] 는 안내 안 함", sayAll("[조교] 후파", "안녕", "오토3") === "" && sayAll("나물쓰[조교]", "안녕", "오토3프프") === "");
+for (const nm of ["유랑", "개발남노씨", "[스태프] 철수", "스태프영희", "오토워커 스태프"]) {
+    t("빼 주는 사람: " + nm, sayAll(nm, "안녕", "오토3") === "" && sayAll(nm, "안녕", "오토3프프") === "", sent);
+}
+t("조교방에선 안내 안 함", sayAll("철수", "안녕", JO) === "");
+t("다른 방(오토2)도 무반응", sayAll("철수", "안녕", "오토2") === "");
+t("바꾼 뒤엔 안내 안 함", sayAll("임@수(철수)", "바꿨어요", "오토3") === "");
 
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });
