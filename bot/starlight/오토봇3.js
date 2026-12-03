@@ -46,7 +46,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1203-12s11";
+var BOT_VER = "1203-13s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -153,8 +153,9 @@ var SUMMARY_TICK_SEC = 30;                     // 시계가 몇 초마다 도는
 // 양식 = 본명 가운데 글자를 @ 로 + ( ) 안에 디하클 닉네임. 예: 임@진(후파)
 // 대화명이 양식에 맞지 않는 사람이 NICK_RULE_ROOMS 에서 말할 때마다 안내한다 (말은 평소처럼 처리한다).
 var NICK_RULE_ROOMS = ["오토3", "오토3프프"];   // 안내할 방
-// 대화명에 이 말이 들어 있으면 안내하지 않는다 (조교·강사·스태프 — 2026-12-03 사용자: 유랑·개발남노씨·스태프)
-var NICK_RULE_SKIP = ["[조교]", "유랑", "개발남노씨", "스태프"];
+// 대화명에 이 말이 들어 있으면 안내하지 않는다 (조교·강사·스태프 — 2026-12-03 사용자: 유랑·개발남 노씨·스태프)
+// 띄어쓰기는 보지 않는다 ("개발남 노씨"·"개발남노씨" 둘 다 빠진다)
+var NICK_RULE_SKIP = ["[조교]", "유랑", "개발남 노씨", "스태프"];
 var NICK_RULE_EXAMPLE = "임@진(후파)";
 // 이름@이름(닉네임) — @·괄호는 전각(＠（）)도, 괄호 앞 띄어쓰기도 받는다
 var NICK_RULE_RE = /^[^\s@＠()（）]+[@＠][^\s@＠()（）]*\s*[(（]\s*[^()（）]*[^\s()（）][^()（）]*[)）]$/;
@@ -1697,8 +1698,9 @@ function nickRuleOk(room, sender) {
     if (NICK_RULE_ROOMS.indexOf(room) === -1) return true;
     var name = String(sender || "").trim();
     if (!name) return true;
+    var flat = name.replace(/\s+/g, "");
     for (var i = 0; i < NICK_RULE_SKIP.length; i++) {
-        if (name.indexOf(NICK_RULE_SKIP[i]) !== -1) return true;
+        if (flat.indexOf(String(NICK_RULE_SKIP[i]).replace(/\s+/g, "")) !== -1) return true;
     }
     return NICK_RULE_RE.test(name);
 }
