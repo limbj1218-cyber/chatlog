@@ -45,7 +45,7 @@
  */
 export default function lunaBody(__ROOMS__, __ADMINS__, __PLAT__) {
 var scriptName = "루나봇";
-var BOT_VER = "1203-2s9";
+var BOT_VER = "1203-5s9";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["루나"];
@@ -115,8 +115,9 @@ function loadData() {
         startLevel: parsed.startLevel || {},      // { 방: 숫자 } 기록 없는 사람의 시작 재련값 (/전부_)
         appliedFixes: parsed.appliedFixes || [],
         alarms: parsed.alarms || {},              // { 방: [ { h, m, text, every(분, 0=한 번), next(ms) } ] } 알림  // 한 번만 하는 데이터 손질 중 이미 한 것 (ONE_TIME_FIXES)
-        people: parsed.people || {},
-        fondue: parsed.fondue || {},              // { 사람키: { has, word, date, count } } 퐁듀부적              // { "#h:해시": { name: 최초 대화명, last: 최근 대화명 } } (절대 화면에 안 나감)
+        people: parsed.people || {},              // { "#h:해시": { name: 최초 대화명, last: 최근 대화명 } } (절대 화면에 안 나감)
+        fondue: parsed.fondue || {},              // { 사람키: { has, word, date, count } } 퐁듀부적
+        fonduePct: parsed.fonduePct || {},        // { 방: % } 퐁듀부적 확률 (/퐁듀 20, 없으면 FONDUE_PCT)
         roomUsers: rooms
     };
 }
@@ -136,6 +137,7 @@ var people = store.people;
 var appliedFixes = store.appliedFixes;
 var alarms = store.alarms;
 var fondue = store.fondue;
+var fonduePct = store.fonduePct;
 
 /** 이 방에서 기록 없는 사람이 시작하는 재련값 (/전부_ 로 정한다, 기본 0 — 2026-11-23 전엔 1) */
 function roomStart(room) {
@@ -163,6 +165,7 @@ function saveData() {
     out.appliedFixes = appliedFixes;
     out.alarms = alarms;
     out.fondue = fondue;
+    out.fonduePct = fonduePct;
     try { __LUNA_DATA__ = out; } catch (e) {}       // 파일 저장이 막혀도 메모리에는 유지
     fileWrite(DATA_FILE, JSON.stringify(out));
 }
@@ -255,18 +258,40 @@ function pickRepairWord(room) {
 // ═══════════════ 퐁듀부적 (루나봇만, 2026-12-03 사용자 요청) ═══════════════
 // 퐁듀부적(/퐁듀부적) → FONDUE_WORDS 중 하나를 무작위로 골라 "… 라고 외쳐주세요." 를 알려준다.
 // 그 문구를 그대로(앞뒤 공백만 무시) 외치면 FONDUE_PCT(10%) 확률로 부적을 얻는다. 문구 하나로 한 번만 외칠 수 있다.
+// 확률은 관리자가 /퐁듀 20 으로 바꾼다(0~100, 방마다, 데이터 파일 fonduePct — 2026-12-03 사용자 요청). 그냥 /퐁듀 는 누구나 지금 확률 보기.
 // 외치기 시도는 한 사람 하루 FONDUE_TRIES(2)번 (날짜는 재련 횟수와 같은 기준). 부적을 가진 동안엔 더 얻지 않는다.
 // 관리자 /초기화 는 재련 횟수와 함께 시도 횟수도 0 으로 (가진 부적은 그대로).
 // 부적이 있으면 다음 재련은 100% 성공하고 부적은 사라진다 (최고 단계라 올릴 수 없으면 쓰지 않고 남긴다).
 // 파괴된 동안엔 재련 자체가 막히므로 수리부터. 하루 재련 횟수는 평소대로 1번 쓴다.
 // 데이터 파일 fondue = { 사람키: { has: true, word: 외칠 문구, date, count } }. 토마토·레몬·하늘·사건봇에는 없다.
-var FONDUE_WORDS = ["퐁듀는 잘생겼다", "존경하는 퐁듀님", "퐁듀니무 아이시떼루"];
+// 2026-12-03 "저는 퐁듀님의 노예입니다"·"퐁듀는" 추가. "퐁듀는" 은 사진 응답(FIXED_MEDIA)과 같은 말이라
+// 그 문구를 받은 사람이 외치면 부적 뽑기 답 + 사진을 둘 다 보낸다 (사용자: 나누지 말고 사진도).
+var FONDUE_WORDS = ["퐁듀는 잘생겼다", "존경하는 퐁듀님", "퐁듀니무 아이시떼루", "저는 퐁듀님의 노예입니다", "퐁듀는"];
 var FONDUE_PCT = 10;
 var FONDUE_TRIES = 2;
 
+/** 이 방의 퐁듀부적 확률 (%) */
+function fondueRate(room) {
+    var v = fonduePct.hasOwnProperty(room) ? Number(fonduePct[room]) : NaN;
+    return v >= 0 && v <= 100 ? v : FONDUE_PCT;
+}
+
+function fondueFmt(n) { return String(Math.round(n * 100) / 100); }
+
 /** 퐁듀부적 명령·외치기면 답장 문구, 아니면 null */
-function handleFondue(uKey, uName, raw, today) {
+function handleFondue(room, sender, uKey, uName, raw, today) {
     var t = String(raw).trim();
+    // ── /퐁듀 20 → 확률 바꾸기 (관리자), /퐁듀 → 지금 확률 (누구나) ──
+    if (t === "/퐁듀" || t.indexOf("/퐁듀 ") === 0 || t.indexOf("/퐁듀_") === 0) {
+        var arg = t.substring(3).replace(/_/g, " ").replace(/%/g, "").trim();
+        if (!arg) return "🧿 지금 퐁듀부적 확률은 " + fondueFmt(fondueRate(room)) + "% 예요.";
+        if (!isAdmin(sender)) return "해당 명령어를 사용할 수 있는 권한이 없습니다.";
+        if (!/^\d+(\.\d+)?$/.test(arg) || Number(arg) > 100) return "형식: /퐁듀 20 (0~100, 퐁듀부적 확률 %)";
+        var prevPct = fondueRate(room);
+        fonduePct[room] = Number(arg);
+        saveData();
+        return "🧿 퐁듀부적 확률을 " + fondueFmt(prevPct) + "% → " + fondueFmt(fonduePct[room]) + "% 로 바꿨습니다.";
+    }
     var f = fondue[uKey];
     if (t === "퐁듀부적" || t === "/퐁듀부적") {
         if (!f || typeof f !== "object") f = fondue[uKey] = {};
@@ -277,7 +302,7 @@ function handleFondue(uKey, uName, raw, today) {
             f.word = FONDUE_WORDS[Math.floor(Math.random() * FONDUE_WORDS.length)];
             saveData();
         }
-        return uName + "님, \"" + f.word + "\" 라고 외쳐주세요. (오늘 남은 시도 " + left + "번)";
+        return uName + "님, \"" + f.word + "\" 라고 외쳐주세요. (확률 " + fondueFmt(fondueRate(room)) + "% · 오늘 남은 시도 " + left + "번)";
     }
     if (!f || !f.word || t !== f.word) return null;
     delete f.word;
@@ -288,7 +313,7 @@ function handleFondue(uKey, uName, raw, today) {
     }
     f.count = (Number(f.count) || 0) + 1;
     var leftNow = FONDUE_TRIES - f.count;
-    if (Math.random() * 100 < FONDUE_PCT) {
+    if (Math.random() * 100 < fondueRate(room)) {
         f.has = true;
         saveData();
         return "🧿 " + uName + "님, 퐁듀부적을 획득하셨습니다!\n다음 재련은 100% 성공해요 (쓰면 사라져요)";
@@ -811,7 +836,7 @@ function isReserved(trigger) {
         || t.charAt(0) === "." || t.indexOf("/클로드") === 0 || t === "/닉변감지" || t.indexOf("/카드") === 0
         || t.indexOf("/알림") === 0 || t.indexOf("/고정알림") === 0 || t === "닉네임" || t === "/닉네임" || t.indexOf("전생") === 0 || t.indexOf("/전생") === 0) return true;
     if (typeof FONDUE_WORDS !== "undefined") {
-        if (t === "퐁듀부적" || t === "/퐁듀부적") return true;
+        if (t === "퐁듀부적" || t.indexOf("/퐁듀") === 0) return true;
         for (var fw = 0; fw < FONDUE_WORDS.length; fw++) if (FONDUE_WORDS[fw].toLowerCase() === t) return true;
     }
     if (typeof REPAIR_KEYWORDS !== "undefined") {
@@ -1244,7 +1269,8 @@ var MANUAL_TEXT = [
     "수리하면 오늘 재련 기회 +1 🎁",
     "",
     "🧿 퐁듀부적 (하루 2번 시도)",
-    "퐁듀부적 — 외칠 문구를 알려줘요. 그대로 외치면 10% 확률로 부적 획득",
+    "퐁듀부적 — 외칠 문구를 알려줘요. 그대로 외치면 확률로 부적 획득 (기본 10%)",
+    "/퐁듀 — 지금 퐁듀부적 확률 보기",
     "부적이 있으면 다음 재련은 100% 성공! (쓰면 사라져요)",
     "",
     "📝 명령어 등록 (누구나)",
@@ -2892,8 +2918,12 @@ function response(room, msg, sender, isGroupChat, replier, who) {
         if (askReply !== null) return replier.reply(askReply);
 
         // ── 퐁듀부적 (누구나, 2026-12-03) ──
-        var fondueReply = handleFondue(uKey, uName, raw, today);
-        if (fondueReply !== null) return replier.reply(fondueReply);
+        var fondueReply = handleFondue(room, sender, uKey, uName, raw, today);
+        if (fondueReply !== null) {
+            replier.reply(fondueReply);
+            handleFixedMedia(room, raw, replier);   // 외친 문구가 사진 응답 말(퐁듀는)이면 사진도
+            return;
+        }
 
         // 앞에 "/" 를 붙여 치는 사람도 있어서 /재련가즈아·/제련가즈아 도 받는다 (2026-11-13 사용자 요청)
         if (msg === "/재련가즈아" || msg === "/제련가즈아") msg = msg.substring(1);
