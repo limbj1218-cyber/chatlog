@@ -45,7 +45,7 @@
  */
 export default function lunaBody(__ROOMS__, __ADMINS__, __PLAT__) {
 var scriptName = "루나봇";
-var BOT_VER = "1129-1s9";
+var BOT_VER = "1203-1s9";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["루나"];
@@ -115,7 +115,8 @@ function loadData() {
         startLevel: parsed.startLevel || {},      // { 방: 숫자 } 기록 없는 사람의 시작 재련값 (/전부_)
         appliedFixes: parsed.appliedFixes || [],
         alarms: parsed.alarms || {},              // { 방: [ { h, m, text, every(분, 0=한 번), next(ms) } ] } 알림  // 한 번만 하는 데이터 손질 중 이미 한 것 (ONE_TIME_FIXES)
-        people: parsed.people || {},              // { "#h:해시": { name: 최초 대화명, last: 최근 대화명 } } (절대 화면에 안 나감)
+        people: parsed.people || {},
+        fondue: parsed.fondue || {},              // { 사람키: { has, word, date, count } } 퐁듀부적              // { "#h:해시": { name: 최초 대화명, last: 최근 대화명 } } (절대 화면에 안 나감)
         roomUsers: rooms
     };
 }
@@ -134,6 +135,7 @@ var startLevel = store.startLevel;
 var people = store.people;
 var appliedFixes = store.appliedFixes;
 var alarms = store.alarms;
+var fondue = store.fondue;
 
 /** 이 방에서 기록 없는 사람이 시작하는 재련값 (/전부_ 로 정한다, 기본 0 — 2026-11-23 전엔 1) */
 function roomStart(room) {
@@ -160,6 +162,7 @@ function saveData() {
     out.people = people;
     out.appliedFixes = appliedFixes;
     out.alarms = alarms;
+    out.fondue = fondue;
     try { __LUNA_DATA__ = out; } catch (e) {}       // 파일 저장이 막혀도 메모리에는 유지
     fileWrite(DATA_FILE, JSON.stringify(out));
 }
@@ -248,6 +251,51 @@ function pickRepairWord(room) {
     }
     if (changed) saveData();
 })();
+
+// ═══════════════ 퐁듀부적 (루나봇만, 2026-12-03 사용자 요청) ═══════════════
+// 퐁듀부적(/퐁듀부적) → FONDUE_WORDS 중 하나를 무작위로 골라 "… 라고 외쳐주세요." 를 알려준다.
+// 그 문구를 그대로(앞뒤 공백만 무시) 외치면 FONDUE_PCT(10%) 확률로 부적을 얻는다. 문구 하나로 한 번만 외칠 수 있다.
+// 외치기 시도는 한 사람 하루 FONDUE_TRIES(2)번 (날짜는 재련 횟수와 같은 기준). 부적을 가진 동안엔 더 얻지 않는다.
+// 부적이 있으면 다음 재련은 100% 성공하고 부적은 사라진다 (최고 단계라 올릴 수 없으면 쓰지 않고 남긴다).
+// 파괴된 동안엔 재련 자체가 막히므로 수리부터. 하루 재련 횟수는 평소대로 1번 쓴다.
+// 데이터 파일 fondue = { 사람키: { has: true, word: 외칠 문구, date, count } }. 토마토·레몬·하늘·사건봇에는 없다.
+var FONDUE_WORDS = ["퐁듀는 잘생겼다", "존경하는 퐁듀님", "퐁듀니무 아이시떼루"];
+var FONDUE_PCT = 10;
+var FONDUE_TRIES = 2;
+
+/** 퐁듀부적 명령·외치기면 답장 문구, 아니면 null */
+function handleFondue(uKey, uName, raw, today) {
+    var t = String(raw).trim();
+    var f = fondue[uKey];
+    if (t === "퐁듀부적" || t === "/퐁듀부적") {
+        if (!f || typeof f !== "object") f = fondue[uKey] = {};
+        if (f.has) return "🧿 " + uName + "님은 이미 퐁듀부적을 갖고 계세요! 다음 재련은 100% 성공해요";
+        var left = FONDUE_TRIES - (f.date === today ? Number(f.count) || 0 : 0);
+        if (left <= 0) return uName + "님, 오늘 퐁듀부적 시도를 모두 하셨어요 (하루 " + FONDUE_TRIES + "번)";
+        if (!f.word || FONDUE_WORDS.indexOf(f.word) === -1) {
+            f.word = FONDUE_WORDS[Math.floor(Math.random() * FONDUE_WORDS.length)];
+            saveData();
+        }
+        return uName + "님, \"" + f.word + "\" 라고 외쳐주세요. (오늘 남은 시도 " + left + "번)";
+    }
+    if (!f || !f.word || t !== f.word) return null;
+    delete f.word;
+    if (f.date !== today) { f.date = today; f.count = 0; }
+    if ((Number(f.count) || 0) >= FONDUE_TRIES) {
+        saveData();
+        return uName + "님, 오늘 퐁듀부적 시도를 모두 하셨어요 (하루 " + FONDUE_TRIES + "번)";
+    }
+    f.count = (Number(f.count) || 0) + 1;
+    var leftNow = FONDUE_TRIES - f.count;
+    if (Math.random() * 100 < FONDUE_PCT) {
+        f.has = true;
+        saveData();
+        return "🧿 " + uName + "님, 퐁듀부적을 획득하셨습니다!\n다음 재련은 100% 성공해요 (쓰면 사라져요)";
+    }
+    saveData();
+    return uName + "님, 퐁듀님께 닿지 않았어요… 퐁듀부적을 얻지 못했습니다" +
+        (leftNow > 0 ? " (오늘 남은 시도 " + leftNow + "번)" : " (오늘 시도 끝)");
+}
 
 function refine(level, room) {
     var row = boostRates(level, boostPctOf(room, new Date().getTime()));   // 확률업 이벤트면 올라간 표
@@ -455,6 +503,10 @@ function mergeNameInto(name, key) {
         if (!repairPrompt[key]) repairPrompt[key] = repairPrompt[name];
         delete repairPrompt[name];
     }
+    if (typeof fondue !== "undefined" && fondue.hasOwnProperty(name)) {
+        if (!fondue[key] || (fondue[name] && fondue[name].has && !fondue[key].has)) fondue[key] = fondue[name];
+        delete fondue[name];
+    }
     for (var r in roomUsers) {
         if (roomUsers.hasOwnProperty(r) && roomUsers[r] && roomUsers[r][name]) {
             delete roomUsers[r][name];
@@ -637,6 +689,7 @@ function handleResetUser(room, raw, sender) {
     delete dailyLimit[key];
     if (typeof broken !== "undefined") delete broken[key];
     if (typeof repairPrompt !== "undefined") delete repairPrompt[key];
+    if (typeof fondue !== "undefined") delete fondue[key];
     saveData();
     return "🧹 " + displayName(key) + "님의 재련 기록을 지웠습니다." + (prev !== undefined ? " (" + prev + "재련)" : "") +
         "\n다음 재련은 " + roomStart(room) + "부터 시작해요.";
@@ -756,6 +809,10 @@ function isReserved(trigger) {
     if (t.indexOf("/등록") === 0 || t.indexOf("/삭제") === 0 || t.indexOf("/탐지") === 0 || t.indexOf("/지정") === 0 || t.indexOf("/조용히해") === 0 || t.indexOf("/로또") === 0 || t.indexOf("/확률업") === 0 || t.indexOf("/초기화") === 0 || t.indexOf("/전부") === 0 || t.indexOf("/경험치") === 0 || t === "/메뉴얼" || t === "/매뉴얼"
         || t.charAt(0) === "." || t.indexOf("/클로드") === 0 || t === "/닉변감지" || t.indexOf("/카드") === 0
         || t.indexOf("/알림") === 0 || t.indexOf("/고정알림") === 0 || t === "닉네임" || t === "/닉네임" || t.indexOf("전생") === 0 || t.indexOf("/전생") === 0) return true;
+    if (typeof FONDUE_WORDS !== "undefined") {
+        if (t === "퐁듀부적" || t === "/퐁듀부적") return true;
+        for (var fw = 0; fw < FONDUE_WORDS.length; fw++) if (FONDUE_WORDS[fw].toLowerCase() === t) return true;
+    }
     if (typeof REPAIR_KEYWORDS !== "undefined") {
         var rw = allRepairWords();
         for (var i = 0; i < rw.length; i++) {
@@ -1185,6 +1242,10 @@ var MANUAL_TEXT = [
     "재련가즈아를 치면 수리 문구를 알려줘요. 그 문구를 그대로 외치면 복구!",
     "수리하면 오늘 재련 기회 +1 🎁",
     "",
+    "🧿 퐁듀부적 (하루 2번 시도)",
+    "퐁듀부적 — 외칠 문구를 알려줘요. 그대로 외치면 10% 확률로 부적 획득",
+    "부적이 있으면 다음 재련은 100% 성공! (쓰면 사라져요)",
+    "",
     "📝 명령어 등록 (누구나)",
     "/등록 명령어 할말 — 예) /등록 공지 오늘 8시에 모여요",
     "/삭제 명령어 — 등록한 명령어 지우기",
@@ -1542,6 +1603,7 @@ function renameForFix(room, from, to) {
     var objs = [userData, dailyLimit];
     if (typeof broken !== "undefined") objs.push(broken);
     if (typeof repairPrompt !== "undefined") objs.push(repairPrompt);
+    if (typeof fondue !== "undefined") objs.push(fondue);
     for (var i = 0; i < objs.length; i++) {
         if (objs[i].hasOwnProperty(from)) { objs[i][to] = objs[i][from]; delete objs[i][from]; }
     }
@@ -2828,6 +2890,10 @@ function response(room, msg, sender, isGroupChat, replier, who) {
         var askReply = handleAsk(room, raw, sender, isGroupChat);
         if (askReply !== null) return replier.reply(askReply);
 
+        // ── 퐁듀부적 (누구나, 2026-12-03) ──
+        var fondueReply = handleFondue(uKey, uName, raw, today);
+        if (fondueReply !== null) return replier.reply(fondueReply);
+
         // 앞에 "/" 를 붙여 치는 사람도 있어서 /재련가즈아·/제련가즈아 도 받는다 (2026-11-13 사용자 요청)
         if (msg === "/재련가즈아" || msg === "/제련가즈아") msg = msg.substring(1);
 
@@ -2857,10 +2923,18 @@ function response(room, msg, sender, isGroupChat, replier, who) {
             var prevLevel = level;
             var result = refine(level, room);
             var message = uName + "님, ";
+            // 퐁듀부적: 다음 재련 100% 성공, 쓰면 사라진다 (최고 단계면 쓰지 않는다)
+            var charmUsed = false;
+            if (fondue[uKey] && fondue[uKey].has && chances[level] && chances[level][0] > 0) {
+                result = "성공";
+                charmUsed = true;
+                delete fondue[uKey].has;
+            }
 
             if (result === "성공") {
                 level++;
                 message += prevLevel + " → " + level + " 재련에 성공하셨습니다!";
+                if (charmUsed) message += "\n🧿 퐁듀부적의 힘으로 100% 성공! (부적은 사라졌어요)";
             } else if (result === "유지") {
                 message += prevLevel + " → " + level + " 재련에 실패하셨네요ㅜㅜ";
             } else if (result === "하락") {
@@ -2961,6 +3035,7 @@ function response(room, msg, sender, isGroupChat, replier, who) {
             }
             broken = {};          // 재련값을 0으로 돌리면 파괴 상태도 함께 푼다
             repairPrompt = {};
+            fondue = {};          // 퐁듀부적도 모두 없앤다
             delete startLevel[room];    // 방 시작 값도 0으로
             saveData();
             return replier.reply("모든 유저의 재련값이 0으로 초기화되었습니다.");
