@@ -16,6 +16,8 @@
  *    [오토워커 조교방]  /등록_명령어_할말 → 오토3·오토3프프에서 반응
  *                      /프반_명령어_할말 → 오토3프프에서만 반응
  *                      /삭제_명령어      → 지운다
+ *                      /사진 이름        → 오토3·오토3프프에서 "이름" 을 치면 폰 Download 의 이름.jpg(png) 를 보낸다
+ *                                          (이름1·이름2·이름3… 으로 넣어 두면 묶어서 한 번에) · /사진삭제 이름 · /사진(목록)
  *    등록·삭제는 오토워커 조교방에서만 된다 (오토3·오토3프프에서 쳐도 아무 말 안 한다)
  *
  *  ◆ 데이터 — 두 갈래다
@@ -43,7 +45,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1203-3";
+var BOT_VER = "1203-4";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -539,6 +541,15 @@ var FIXED_MEDIA = {
     "/시간표": "시간표.*"
 };
 var MEDIA_EXTS = ["jpg", "png", "jpeg", "JPG", "PNG", "JPEG"];
+
+// ── 방에서 등록하는 사진 응답 (2026-12-03 사용자: 사진을 늘릴 때마다 코드를 고치기 불편하다) ──
+// 조교방에서 "/사진 이름" → 오토3·오토3프프에서 "이름" 을 치면 폰 FIXED_MEDIA_DIR 의 이름.jpg(png…) 를 보낸다.
+// 이름1·이름2·이름3… 으로 넣어 두면 그것들을 묶어서 한 번에 보낸다 (번호가 끊기는 데까지 — 그땐 이름.jpg 는 안 씀).
+// 사진 파일은 사용자가 미리 폰에 넣어 둔다 — 등록할 때 있는지 보고, 보낼 때마다 다시 찾는다(나중에 바꿔 넣어도 된다).
+// 누구나(조교방에서), 저장은 폰 파일 PHOTO_REG.file 뿐. 이름이 텍스트 등록·고정 트리거와 겹치면 거절한다.
+var PHOTO_REG = { from: "오토워커 조교방", rooms: ["오토3", "오토3프프"], file: "사진응답.json" };
+var PHOTO_MAX = 100;            // 등록 최대 개수
+var PHOTO_SERIES_MAX = 30;      // 이름1~이름30 까지 묶는다
 var FIXED_MEDIA_ROOMS = {
 };
 var mediaLast = "";      // 마지막 사진 보내기 결과
@@ -557,28 +568,97 @@ function handleFixedMedia(text, replier, room) {
     if (!FIXED_MEDIA.hasOwnProperty(text)) return false;
     if (FIXED_MEDIA_ROOMS.hasOwnProperty(text) && FIXED_MEDIA_ROOMS[text].indexOf(room) === -1) return false;
     var want = String(FIXED_MEDIA[text]);
-    var show = want.slice(-2) === ".*" ? want.slice(0, -2) + " 사진(" + "jpg·png)" : want;
-    if (!replier || typeof replier.sendMedia !== "function") { mediaLast = "이 앱에선 사진을 못 보내요"; return true; }
+    if (want.slice(-2) === ".*") sendNamedMedia(replier, room, want.slice(0, -2));
+    else sendMediaFiles(replier, room, want, [want], false);
+    return true;
+}
 
-    // 폰에 있는 파일부터 — 있는지 알 수 있으면 없는 건 빼고, 모르면(옛 로더 코어) 차례로 보내 본다
-    var all = mediaCandidates(want), files = [], unknown = false;
-    for (var i = 0; i < all.length; i++) {
-        var ex = mediaExists(FIXED_MEDIA_DIR + "/" + all[i]);
-        if (ex === null) unknown = true;
-        if (ex !== false) files.push(all[i]);
+/** 이름(확장자 없이)의 사진 파일 이름 하나 — 없으면 "", 있는지 알 수 없으면 null */
+function mediaFirstFile(base) {
+    for (var i = 0; i < MEDIA_EXTS.length; i++) {
+        var f = base + "." + MEDIA_EXTS[i];
+        var ex = mediaExists(FIXED_MEDIA_DIR + "/" + f);
+        if (ex === null) return null;
+        if (ex) return f;
     }
-    if (!files.length) {
+    return "";
+}
+
+/**
+ * 이름으로 보낼 파일들 → { files, unknown }
+ * 이름1 이 있으면 이름1·이름2·… 끊기는 데까지 (묶음), 없으면 이름 하나. 있는지 알 수 없으면 unknown
+ */
+function mediaFind(name) {
+    var first = mediaFirstFile(name + "1");
+    if (first === null) return { files: [], unknown: true };
+    if (first) {
+        var files = [first];
+        for (var i = 2; i <= PHOTO_SERIES_MAX; i++) {
+            var f = mediaFirstFile(name + i);
+            if (!f) break;
+            files.push(f);
+        }
+        return { files: files, unknown: false };
+    }
+    var one = mediaFirstFile(name);
+    return { files: one ? [one] : [], unknown: one === null };
+}
+
+/** 이름으로 찾아 보낸다 (묶음이면 한 번에). 있는지 알 수 없으면(옛 로더 코어) jpg·png… 차례로 보내 본다 */
+function sendNamedMedia(replier, room, name) {
+    var show = name + " 사진";
+    if (!replier || typeof replier.sendMedia !== "function") { mediaLast = "이 앱에선 사진을 못 보내요"; return; }
+    var found = mediaFind(name);
+    if (found.unknown) { sendMediaFiles(replier, room, show, mediaCandidates(name + ".*"), true); return; }
+    if (!found.files.length) {
         mediaLast = show + " 없음";
-        try { replier.reply("⚠️ " + show + " 이 폰 Download 폴더에 없어요."); } catch (e) {}
-        return true;
+        try { replier.reply("⚠️ " + show + "(" + name + ".jpg·png 또는 " + name + "1·" + name + "2…)이 폰 Download 폴더에 없어요."); } catch (e) {}
+        return;
     }
+    sendMediaFiles(replier, room, show, found.files, false);
+}
+
+var mediaBusy = {};     // 방 → 묶음 사진을 보내기 시작한 때 (카톡 공유 화면을 거치므로 끝날 때까지 그 방은 또 안 보낸다)
+
+/**
+ * 파일들을 보낸다. 여러 장이면 한 번에 묶어서(StarLight sendMedia 가 목록을 받는다).
+ * oneByOne 이면 files 는 후보들이고, 하나씩 보내 보다 되는 것에서 멈춘다 (있는지 모를 때)
+ */
+function sendMediaFiles(replier, room, show, files, oneByOne) {
+    if (!replier || typeof replier.sendMedia !== "function") { mediaLast = "이 앱에선 사진을 못 보내요"; return; }
     function fail(e) {
         mediaLast = show + " 실패 — " + e;
-        try { replier.reply("⚠️ " + show + " 을 못 보냈어요. 폰 Download 폴더에 있는지 봐 주세요."); } catch (e2) {}
+        try { replier.reply("⚠️ " + show + "을 못 보냈어요. 폰 Download 폴더에 있는지 봐 주세요."); } catch (e2) {}
+    }
+    if (!oneByOne && files.length > 1) {
+        var now = new Date().getTime();
+        if (mediaBusy[room] && now - mediaBusy[room] < 60000) return;
+        mediaBusy[room] = now;
+        var paths = [];
+        for (var i = 0; i < files.length; i++) paths.push(FIXED_MEDIA_DIR + "/" + files[i]);
+        var done = function () { mediaBusy[room] = 0; };
+        try {
+            var pm = replier.sendMedia(paths);
+            mediaLast = show + " " + files.length + "장 보내는 중";
+            if (pm && typeof pm.then === "function") {
+                pm.then(function (r) {
+                    done();
+                    var err = r && r.error ? String(r.error) : "";
+                    var bad = r && r.failed ? (typeof r.failed === "number" ? r.failed : (Number(r.failed.length) || 0)) : 0;
+                    if (err && bad === 0) bad = files.length;
+                    if (bad >= files.length) fail(err || "전부 실패");
+                    else if (bad > 0) {
+                        mediaLast = show + " " + files.length + "장 중 " + bad + "장 실패";
+                        try { replier.reply("⚠️ " + show + " " + files.length + "장 중 " + bad + "장을 못 보냈어요."); } catch (e3) {}
+                    } else mediaLast = show + " " + files.length + "장 보냄 ✅";
+                }, function (e) { done(); fail(e); });
+            } else done();
+        } catch (e) { done(); fail(e); }
+        return;
     }
     function tryAt(k) {
         var file = files[k];
-        function next(e) { if (unknown && k + 1 < files.length) tryAt(k + 1); else fail(e); }
+        function next(e) { if (oneByOne && k + 1 < files.length) tryAt(k + 1); else fail(e); }
         try {
             var p = replier.sendMedia(FIXED_MEDIA_DIR + "/" + file);
             mediaLast = file + " 보내는 중";
@@ -591,6 +671,122 @@ function handleFixedMedia(text, replier, room) {
         } catch (e) { next(e); }
     }
     tryAt(0);
+}
+
+// ── 방에서 등록하는 사진 응답 ──
+var photoCache = null;
+
+function photoPath() { return sumPath(PHOTO_REG.file); }
+
+/** { 이름: { at, by } } — 처음 찾을 때 파일에서 읽는다 */
+function photoRegs() {
+    if (photoCache) return photoCache;
+    photoCache = {};
+    var p = photoPath();
+    if (!p) return photoCache;
+    try {
+        var t = fileRead(p);
+        if (t) { var o = JSON.parse(String(t)); if (o && typeof o === "object") photoCache = o; }
+    } catch (e) { lastRegErr = String(e); }
+    return photoCache;
+}
+
+function savePhotos() {
+    var p = photoPath();
+    if (!p) { lastRegErr = "폰에 저장할 곳을 못 찾았어요"; return false; }
+    try {
+        if (fileWrite(p, JSON.stringify(photoRegs()))) { lastRegErr = null; return true; }
+        lastRegErr = "파일 쓰기 실패";
+    } catch (e) { lastRegErr = String(e); }
+    return false;
+}
+
+function photoNames() {
+    var out = [], k, regs = photoRegs();
+    for (k in regs) if (regs.hasOwnProperty(k)) out.push(k);
+    out.sort();
+    return out;
+}
+
+/** 지금 폰에서 찾은 파일들 */
+function photoFilesText(name) {
+    var f = mediaFind(name);
+    if (f.unknown) return "(폰에 있는지 확인을 못 했어요 — 보낼 때 " + name + ".jpg·png 를 찾아요)";
+    if (!f.files.length) return "⚠️ 지금 폰에 사진이 없어요";
+    var shown = f.files.length > 10 ? f.files.slice(0, 10).join(", ") + " … 외 " + (f.files.length - 10) + "장" : f.files.join(", ");
+    return shown + (f.files.length > 1 ? " (" + f.files.length + "장 묶어서)" : "");
+}
+
+/** /사진 이름 */
+function photoAdd(rest, sender) {
+    var name = String(rest).replace(/^\s+|\s+$/g, "");
+    var usage = "이렇게 써 주세요\n" + PREFIX + "사진 이름\n" +
+        "(폰 Download 에 이름.jpg·png, 또는 이름1·이름2·이름3… 으로 미리 넣어 두세요)";
+    if (!name) return usage;
+    if (name.charAt(0) === PREFIX || name.charAt(0) === CONTAIN_MARK) return "이름은 " + PREFIX + "·" + CONTAIN_MARK + " 로 시작할 수 없어요.";
+    if (/[\\\/:*?"<>|\n]/.test(name) || name.length > 40) return "파일 이름에 쓸 수 없는 글자가 있거나 너무 길어요.";
+    var regs = photoRegs();
+    if (regs.hasOwnProperty(name)) return "「" + name + "」 는 이미 사진으로 등록돼 있어요.\n" + photoFilesText(name);
+    if (isFixed(name, PHOTO_REG)) return "「" + name + "」 는 이미 있는 고정 명령어예요. 다른 이름을 써 주세요.";
+    var owner = kindHaving(name, PHOTO_REG);
+    if (owner) {
+        return "「" + name + "」 는 이미 " + PREFIX + owner.cmd + " 으로 등록돼 있어요.\n" +
+            "먼저 " + PREFIX + "삭제" + REG_SEP + name + " 하고 다시 해 주세요.";
+    }
+    if (photoNames().length >= PHOTO_MAX) return "사진은 " + PHOTO_MAX + "개까지예요. 안 쓰는 걸 먼저 지워 주세요.";
+    var f = mediaFind(name);
+    if (!f.unknown && !f.files.length) {
+        return "⚠️ 폰 Download 폴더에 「" + name + "」 사진이 없어요.\n" +
+            name + ".jpg(png) 또는 " + name + "1.jpg·" + name + "2.jpg… 로 먼저 넣어 주세요.";
+    }
+    regs[name] = { at: new Date().getTime(), by: String(sender) };
+    if (!savePhotos()) { delete regs[name]; return "폰에 저장을 못 했어요 — 등록하지 않았습니다.\n" + (lastRegErr || ""); }
+    return "📷 사진 등록했어요 (" + roomLabels(PHOTO_REG.rooms) + " / " + photoNames().length + "개)\n" +
+        "─────────────\n" + name + "\n  ↓\n" + photoFilesText(name);
+}
+
+/** /사진삭제 이름 */
+function photoDel(rest) {
+    var name = String(rest).replace(/^\s+|\s+$/g, "");
+    if (!name) return "이렇게 써 주세요\n" + PREFIX + "사진삭제 이름";
+    var regs = photoRegs();
+    if (!regs.hasOwnProperty(name)) return "「" + name + "」 는 사진으로 등록된 게 없어요.";
+    var backup = regs[name];
+    delete regs[name];
+    if (!savePhotos()) { regs[name] = backup; return "폰에 저장을 못 했어요 — 지우지 않았습니다.\n" + (lastRegErr || ""); }
+    return "🗑️ 사진 응답을 지웠어요 (" + photoNames().length + "개 남음)\n" + name + "\n(폰의 사진 파일은 그대로예요)";
+}
+
+/** /사진 (목록) */
+function photoListText() {
+    var names = photoNames();
+    if (!names.length) return "📷 등록된 사진이 없어요.\n" + PREFIX + "사진 이름 으로 넣어요 (" + roomLabels(PHOTO_REG.rooms) + "에서 반응)";
+    var lines = [];
+    for (var i = 0; i < names.length; i++) lines.push(names[i] + " → " + photoFilesText(names[i]));
+    return "📷 사진 응답 (" + names.length + "개 · " + roomLabels(PHOTO_REG.rooms) + ")\n─────────────\n" + lines.join("\n");
+}
+
+/** 조교방의 /사진 명령 — 처리했으면 true */
+function photoCommand(room, text, sender, replier) {
+    if (room !== PHOTO_REG.from) return false;
+    var c = PREFIX + "사진", d = PREFIX + "사진삭제";
+    if (text === d || text.indexOf(d + " ") === 0 || text.indexOf(d + REG_SEP) === 0) {
+        replier.reply(photoDel(text === d ? "" : text.substring(d.length + 1)));
+        return true;
+    }
+    if (text === c) { replier.reply(photoListText()); return true; }
+    if (text.indexOf(c + " ") === 0 || text.indexOf(c + REG_SEP) === 0) {
+        replier.reply(photoAdd(text.substring(c.length + 1), sender));
+        return true;
+    }
+    return false;
+}
+
+/** 등록된 사진 응답 — 보냈으면 true */
+function handlePhotoReg(text, replier, room) {
+    if (PHOTO_REG.rooms.indexOf(room) === -1) return false;
+    if (!photoRegs().hasOwnProperty(text)) return false;
+    sendNamedMedia(replier, room, text);
     return true;
 }
 
@@ -1266,15 +1462,19 @@ function listText(room) {
             parts.push("───── " + roomLabel(r) + " (" + (i === 0 ? "" : "+") + ks.length + "개) ─────\n" +
                 (ks.length ? listLines(ks) : "(겹치는 것 말고는 없음)"));
         }
+        var pn = room === PHOTO_REG.from ? photoNames() : [];
+        if (pn.length) parts.push("───── 📷 사진 (" + roomLabels(PHOTO_REG.rooms) + " · " + pn.length + "개) ─────\n" + listLines(pn));
         return "📋 명령어 목록\n" + parts.join("\n\n") +
             (dropped ? "\n\n※ 겹치는 명령어는 뒤쪽 방에서 뺐습니다" : "");
     }
 
     var keys = triggersOf(tableFor(room));
-    if (keys.length === 0) {
+    var photos = PHOTO_REG.rooms.indexOf(room) !== -1 ? photoNames() : [];
+    if (keys.length === 0 && photos.length === 0) {
         return "등록된 자동응답이 없어요.\n(관리자에게 등록을 요청하세요)";
     }
-    return "📋 이 방의 자동응답 (" + keys.length + "개)\n─────────────\n" + listLines(keys);
+    return "📋 이 방의 자동응답 (" + keys.length + "개)\n─────────────\n" + listLines(keys) +
+        (photos.length ? "\n\n📷 사진 (" + photos.length + "개)\n" + listLines(photos) : "");
 }
 
 /** 갈래의 명령 뒤쪽을 받아 등록한다 */
@@ -1290,6 +1490,10 @@ function regAdd(kind, rest) {
     if (!trigger || !say) return usage;
     if (trigger.charAt(0) === PREFIX) return "명령어는 " + PREFIX + " 로 시작할 수 없어요.";
     if (trigger.charAt(0) === CONTAIN_MARK) return CONTAIN_MARK + " 로 시작하는 이름은 쓸 수 없어요.";
+    if (photoRegs().hasOwnProperty(trigger) && overlaps(kind, PHOTO_REG)) {
+        return "「" + trigger + "」 는 " + PREFIX + "사진 으로 등록된 사진이에요.\n" +
+            "바꾸려면 먼저 " + PREFIX + "사진삭제 " + trigger + " 해 주세요.";
+    }
     if (isFixed(trigger, kind)) {
         return "「" + trigger + "」 는 깃헙에서 관리하는 고정 명령어예요.\n" +
             "여기서는 덮어쓸 수 없으니 다른 이름을 써 주세요.";
@@ -1327,6 +1531,7 @@ function regDel(room, rest, sender) {
         if (regsOf(mine[i]).hasOwnProperty(trigger)) { kind = mine[i]; break; }
     }
     if (!kind) {
+        if (room === PHOTO_REG.from && photoRegs().hasOwnProperty(trigger)) return photoDel(trigger);
         if (isFixed(trigger)) {
             return "「" + trigger + "」 는 깃헙에서 관리하는 고정 명령어라 여기서는 못 지워요.";
         }
@@ -1455,6 +1660,9 @@ function response(room, msg, sender, isGroupChat, replier, who) {
             return;
         }
 
+        // ⑤-1 사진 응답 넣고 빼기 — 조교방에서만, 누구나 (/사진 이름 · /사진삭제 이름 · /사진)
+        if (photoCommand(room, text, sender, replier)) return;
+
         // ⑤-2 방에서 직접 넣고 빼기 — 정해진 방에서만, 누구나
         //     "/삭제_" 로 받으므로 위에서 처리한 /삭제내역 과 겹치지 않는다
         var myKinds = kindsFrom(room);
@@ -1483,8 +1691,10 @@ function response(room, msg, sender, isGroupChat, replier, who) {
             }
         }
 
-        // ⑤-3 고정 사진 응답 (확장업데이트 → 이지워커업데이트.jpg)
+        // ⑤-3 고정 사진 응답 (시간표 → 시간표.jpg/png)
         if (handleFixedMedia(text, replier, room)) return;
+        // 조교방에서 /사진 으로 넣은 사진 응답 (오토3·오토3프프)
+        if (handlePhotoReg(text, replier, room)) return;
 
         // ⑥ 등록된 트리거 — 메시지 전체가 정확히 일치할 때
         var table = tableFor(room);

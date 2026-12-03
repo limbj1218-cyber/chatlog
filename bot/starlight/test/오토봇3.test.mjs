@@ -81,10 +81,10 @@ globalThis.fetch = async (url, opt) => {
     return R(404, "");
 };
 
-let roomMedia = [], mediaFail = new Set();
+let roomMedia = [], mediaFail = new Set(), mediaResult = null;
 function room(name) {
     return { name, isGroupChat: () => true, send: (m) => { sent.push(name + "|" + m); return true; },
-        sendMedia: (p) => { roomMedia.push(name + "|" + p); return Promise.resolve({ error: mediaFail.has(String(p)) ? "파일 없음" : null }); } };
+        sendMedia: (p) => { roomMedia.push(name + "|" + p); return Promise.resolve(mediaResult || { error: mediaFail.has(String(p)) ? "파일 없음" : null }); } };
 }
 function say(sender, msg, rname) {
     sent = [];
@@ -288,6 +288,88 @@ say("후파", "/감지 삭제 끄기", "오토3");
 t("오토3 에서 끄면 오토3 삭제는 안 알림", kev("onKakaoMessageDeleted", "오토3", { message: KM(9, "영희", "또 지움") }) === "");
 t("오토3프프 는 그대로", kev("onKakaoMessageDeleted", "오토3프프", { message: KM(9, "영희", "또 지움") }).indexOf(JO + "|") === 0);
 t("/감지 에 마지막 보냄", say("x", "/감지", JO).indexOf("보냄 ✅") !== -1);
+
+// ── 8. 조교방에서 /사진 으로 사진 응답 넣기 (2026-12-03) ──
+t("등록 전엔 무반응", say("영희", "공지사진", "오토3") === "" && roomMedia.length === 0);
+t("/사진 = 빈 목록", say("철수", "/사진", JO).indexOf("등록된 사진이 없어요") !== -1);
+sdcard = new Set();
+r = say("철수", "/사진 공지사진", JO);
+t("파일 없으면 등록 거절", r.indexOf("없어요") !== -1 && r.indexOf("등록했어요") === -1, r);
+sdcard = new Set([DL + "공지사진.png"]);
+r = say("철수", "/사진 공지사진", JO);
+t("/사진 이름 → 등록", r.indexOf("사진 등록했어요") !== -1 && r.indexOf("공지사진.png") !== -1 && r.indexOf("오토3사담방·오토3프반") !== -1, r);
+await flush();
+t("data 폴더에 사진응답.json", fs.existsSync(path.join(PROJ, "data", "사진응답.json")));
+for (const rn of ["오토3", "오토3프프"]) {
+    roomMedia = [];
+    say("영희", "공지사진", rn);
+    t("공지사진 → png (" + rn + ")", roomMedia.join() === rn + "|" + DL + "공지사진.png", roomMedia);
+}
+for (const rn of [JO, "오토2"]) {
+    roomMedia = [];
+    say("영희", "공지사진", rn);
+    t("공지사진 은 " + rn + " 에선 무반응", roomMedia.length === 0, roomMedia);
+}
+t("이미 등록된 이름", say("철수", "/사진 공지사진", JO).indexOf("이미 사진으로") !== -1);
+r = say("철수", "/등록_공지사진_글", JO);
+t("사진 이름은 글 등록 거절", r.indexOf("사진 으로 등록된") !== -1, r);
+say("철수", "/등록_안내글_hello", JO);
+r = say("철수", "/사진 안내글", JO);
+t("글로 등록된 이름은 사진 거절", r.indexOf("이미 /등록") !== -1, r);
+say("철수", "/삭제_안내글", JO);
+t("고정 트리거 이름 거절", say("철수", "/사진 시간표", JO).indexOf("고정 명령어") !== -1);
+t("/ 로 시작하는 이름 거절", say("철수", "/사진 /abc", JO).indexOf("시작할 수 없어요") !== -1);
+t("조교방 말고는 /사진 무반응", say("철수", "/사진 공지사진", "오토3") === "");
+
+// 이름1·이름2·이름3… 은 묶어서 (번호가 끊기는 데까지, 확장자는 섞여도 된다)
+sdcard = new Set([DL + "묶음1.jpg", DL + "묶음2.png", DL + "묶음3.JPG", DL + "묶음5.jpg", DL + "묶음.jpg"]);
+r = say("철수", "/사진_묶음", JO);
+t("묶음 등록 (3장)", r.indexOf("3장 묶어서") !== -1 && r.indexOf("묶음1.jpg, 묶음2.png, 묶음3.JPG") !== -1, r);
+roomMedia = [];
+say("영희", "묶음", "오토3프프");
+say("영희", "묶음", "오토3프프");     // 보내는 중엔 또 안 보낸다
+t("묶음 → 한 번에 3장", roomMedia.length === 1 &&
+    roomMedia[0] === "오토3프프|" + DL + "묶음1.jpg," + DL + "묶음2.png," + DL + "묶음3.JPG", roomMedia);
+await flush();
+roomMedia = [];
+say("영희", "묶음", "오토3프프");
+t("다 보낸 뒤엔 다시 보낸다", roomMedia.length === 1, roomMedia);
+await flush();
+mediaResult = { failed: 1 };
+say("영희", "묶음", "오토3");
+await flush();
+t("일부 실패 안내", sent.join("\n").indexOf("3장 중 1장을 못 보냈어요") !== -1, sent);
+mediaResult = { error: "공유 실패" };
+say("영희", "묶음", "오토3");
+await flush();
+t("전부 실패 안내", sent.join("\n").indexOf("묶음 사진을 못 보냈어요") !== -1, sent);
+mediaResult = null;
+
+r = say("x", "/리스트", "오토3");
+t("오토3 /리스트 에 사진", r.indexOf("📷 사진 (2개)") !== -1 && r.indexOf("공지사진") !== -1, r);
+r = say("x", "/리스트", JO);
+t("조교방 /리스트 에 사진", r.indexOf("📷 사진") !== -1 && r.indexOf("묶음") !== -1, r);
+r = say("x", "/사진", JO);
+t("/사진 목록", r.indexOf("사진 응답 (2개") !== -1 && r.indexOf("공지사진 → ⚠️ 지금 폰에 사진이 없어요") !== -1 && r.indexOf("묶음 → 묶음1.jpg") !== -1, r);
+
+r = say("철수", "/사진삭제 공지사진", JO);
+t("/사진삭제", r.indexOf("지웠어요") !== -1 && r.indexOf("1개 남음") !== -1, r);
+roomMedia = [];
+t("지운 뒤 무반응", say("영희", "공지사진", "오토3") === "" && roomMedia.length === 0, roomMedia);
+r = say("철수", "/삭제_묶음", JO);
+t("/삭제_ 로도 사진을 지운다", r.indexOf("사진 응답을 지웠어요") !== -1, r);
+
+// 폰에 있는지 알 수 없으면 등록은 받고, 보낼 때 jpg·png… 차례로
+sdcardBroken = true;
+r = say("철수", "/사진 모름", JO);
+t("있는지 모르면 등록은 받는다", r.indexOf("등록했어요") !== -1 && r.indexOf("확인을 못 했어요") !== -1, r);
+roomMedia = [];
+say("영희", "모름", "오토3");
+t("모르면 jpg 부터", roomMedia.join() === "오토3|" + DL + "모름.jpg", roomMedia);
+sdcardBroken = false;
+say("철수", "/사진삭제 모름", JO);
+await flush();
+t("파일에서도 지워짐", fs.readFileSync(path.join(PROJ, "data", "사진응답.json"), "utf8") === "{}");
 
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });
