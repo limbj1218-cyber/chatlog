@@ -35,7 +35,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇";
-var BOT_VER = "1202-1";
+var BOT_VER = "1203-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -436,37 +436,66 @@ function tableFor(room, withRegs) {
 // 사진은 폰의 FIXED_MEDIA_DIR(Download 폴더)에 그 이름으로 넣어 둔다. StarLight 판에서만 보낼 수 있다
 // (메신저봇R 엔 사진 보내기가 없어 아무 말도 안 한다). 같은 이름은 /등록_ 으로 못 넣는다.
 // 반응하는 방은 FIXED_MEDIA_ROOMS 에 적은 말이면 그 방들만, 안 적은 말이면 오토봇의 모든 방.
+// 값이 목록이면 여러 장을 카톡 공유 한 번으로 묶어 보낸다. FIXED_MEDIA_TEXT 에 같은 말이 있으면 그 글을 먼저 보낸다.
 var FIXED_MEDIA_DIR = "/sdcard/Download";
 var FIXED_MEDIA = {
     "확장업데이트": "이지워커업데이트.jpg",
     "우수수강생": "우수수강생.png",              // 2026-12-02 사용자 요청
-    "/우수수강생": "우수수강생.png"              // 앞에 / 를 붙여도 (같은 날 사용자 요청)
+    "/우수수강생": "우수수강생.png",             // 앞에 / 를 붙여도 (같은 날 사용자 요청)
+    "3기": ["3기1.png", "3기2.png", "3기3.png"]   // 2026-12-03 사용자 요청: 안내 글 + 사진 3장 묶음
 };
 var FIXED_MEDIA_ROOMS = {
     "우수수강생": ["오토2", "오토2프프", "멱살반2"],   // 2026-12-02 사용자 요청: 이 세 방에서만
-    "/우수수강생": ["오토2", "오토2프프", "멱살반2"]
+    "/우수수강생": ["오토2", "오토2프프", "멱살반2"],
+    "3기": ["오토2", "오토2프프"]                     // 2026-12-03 사용자 요청: 이 두 방에서만
+};
+var FIXED_MEDIA_TEXT = {
+    "3기": [
+        "1. 특강에서 전달되는 리뷰이벤트 자료들은 pre3기 결제자에게 모두 제공됩니다.",
+        "2. 1월에 오픈하는 정규3기 신청시에 Pre3기 강의는 제공되지 않습니다",
+        "3. 12/2진행된 무료특강은 1,2,3기 오토워커 수강생 카페에 업로드 예정입니다"
+    ].join("\n")
 };
 var mediaLast = "";      // 마지막 사진 보내기 결과
+var mediaBusy = {};      // { 방: true } 여러 장을 보내는 중 (카톡 공유 화면) — 또 치면 무시
 
 /** 고정 사진 응답 — 보냈으면(보내려 했으면) true */
 function handleFixedMedia(text, replier, room) {
     if (!FIXED_MEDIA.hasOwnProperty(text)) return false;
     if (FIXED_MEDIA_ROOMS.hasOwnProperty(text) && FIXED_MEDIA_ROOMS[text].indexOf(room) === -1) return false;
-    var file = FIXED_MEDIA[text];
-    var path = FIXED_MEDIA_DIR + "/" + file;
+    var files = FIXED_MEDIA[text];
+    if (typeof files === "string") files = [files];
+    var many = files.length > 1;
+    if (many && mediaBusy[room] && new Date().getTime() - mediaBusy[room] < 60000) return true;   // 앞의 묶음을 보내는 중
+    if (FIXED_MEDIA_TEXT.hasOwnProperty(text)) { try { replier.reply(FIXED_MEDIA_TEXT[text]); } catch (e0) {} }
     if (!replier || typeof replier.sendMedia !== "function") { mediaLast = "이 앱에선 사진을 못 보내요"; return true; }
+    var label = many ? text + " 사진 " + files.length + "장(" + files.join(", ") + ")" : files[0];
+    var paths = [];
+    for (var i = 0; i < files.length; i++) paths.push(FIXED_MEDIA_DIR + "/" + files[i]);
+    if (many) mediaBusy[room] = new Date().getTime();
     function fail(e) {
-        mediaLast = file + " 실패 — " + e;
-        try { replier.reply("⚠️ " + file + " 를 못 보냈어요. 폰 Download 폴더에 그 이름으로 있는지 봐 주세요."); } catch (e2) {}
+        mediaBusy[room] = 0;
+        mediaLast = label + " 실패 — " + e;
+        try { replier.reply("⚠️ " + label + (many ? "을" : " 를") + " 못 보냈어요. 폰 Download 폴더에 그 이름으로 있는지 봐 주세요."); } catch (e2) {}
     }
     try {
-        var p = replier.sendMedia(path);
-        mediaLast = file + " 보내는 중";
+        var p = replier.sendMedia(many ? paths : paths[0]);
+        mediaLast = label + " 보내는 중";
         if (p && typeof p.then === "function") {
             p.then(function (r) {
                 var err = r && r.error ? String(r.error) : "";
-                if (err) fail(err); else mediaLast = file + " 보냄 ✅";
+                var bad = r && r.failed ? Number(r.failed) : 0;
+                if (err && !(r && r.sent > 0)) { fail(err); return; }
+                mediaBusy[room] = 0;
+                if (bad > 0) {
+                    mediaLast = label + " 중 " + bad + "장 실패";
+                    try { replier.reply("⚠️ " + label + " 중 " + bad + "장을 못 보냈어요. 폰 Download 폴더의 파일 이름을 봐 주세요."); } catch (e2) {}
+                } else {
+                    mediaLast = label + " 보냄 ✅";
+                }
             }, fail);
+        } else {
+            mediaBusy[room] = 0;
         }
     } catch (e) { fail(e); }
     return true;
@@ -1071,7 +1100,7 @@ function response(room, msg, sender, isGroupChat, replier, who) {
             }
         }
 
-        // ⑤-3 고정 사진 응답 (확장업데이트 → 이지워커업데이트.jpg, 우수수강생 → 우수수강생.png)
+        // ⑤-3 고정 사진 응답 (확장업데이트 → 이지워커업데이트.jpg, 우수수강생 → 우수수강생.png, 3기 → 안내 글 + 3기1~3.png)
         if (handleFixedMedia(text, replier, room)) return;
 
         // ⑥ 등록된 트리거 — 메시지 전체가 정확히 일치할 때

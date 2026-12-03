@@ -109,6 +109,24 @@ t("못 보내면 안내", sent.join().indexOf("이지워커업데이트.jpg 를 
 mediaResult = { error: null };
 let rr = say("[조교] 아는아이", "/등록_확장업데이트_x", "HA", "멱살반2");
 t("같은 이름은 등록 거절", rr.indexOf("고정 명령어") !== -1, rr);
+// 3기 → 안내 글 + 3기1~3.png 묶음 — 오토2·오토2프프 에서만 (2026-12-03)
+for (const rn of ["오토2", "오토2프프"]) {
+    roomMedia = [];
+    const r3 = say("철수", "3기", "H1", rn);
+    t("3기 → 안내 글 (" + rn + ")", r3.indexOf("1. 특강에서 전달되는 리뷰이벤트 자료들은 pre3기 결제자에게 모두 제공됩니다.") !== -1 &&
+        r3.indexOf("2. 1월에 오픈하는 정규3기 신청시에 Pre3기 강의는 제공되지 않습니다") !== -1 &&
+        r3.indexOf("3. 12/2진행된 무료특강은 1,2,3기 오토워커 수강생 카페에 업로드 예정입니다") !== -1, r3);
+    t("3기 → 사진 3장 묶음 (" + rn + ")", roomMedia.length === 1 &&
+        roomMedia[0] === rn + "|/sdcard/Download/3기1.png,/sdcard/Download/3기2.png,/sdcard/Download/3기3.png", roomMedia);
+    await new Promise((ok) => setTimeout(ok, 30));
+}
+for (const rn of ["멱살반2", "공백기 근무표"]) {
+    roomMedia = [];
+    t("3기: 다른 방은 무반응 (" + rn + ")", say("철수", "3기", "H1", rn) === "" && roomMedia.length === 0, roomMedia);
+}
+roomMedia = [];
+t("3기: 섞인 말은 무반응", say("철수", "3기 언제 해요?", "H1") === "" && roomMedia.length === 0, roomMedia);
+
 // 우수수강생 → 우수수강생.png — 오토2·오토2프프·멱살반2 에서만 (2026-12-02)
 for (const rn of ["오토2", "오토2프프", "멱살반2"]) {
     roomMedia = [];
