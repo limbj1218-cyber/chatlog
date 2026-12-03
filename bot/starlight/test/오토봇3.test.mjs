@@ -55,6 +55,9 @@ globalThis.BotManager = { getCurrentBot: () => ({
 globalThis.Chat = { findRoom: () => null };
 const realSetTimeout = setTimeout;
 globalThis.setTimeout = (fn) => realSetTimeout(fn, 0);
+let ticks = [];
+globalThis.setInterval = (fn) => { ticks = [fn]; return 0; };
+const tick = () => ticks.forEach((f) => f());
 let fetchLog = [];
 // 가짜 깃헙 Contents API — 올린 파일을 모아 둔다
 let gh = {}, puts = [], putFail = 0;
@@ -195,7 +198,8 @@ t("업데이트 답장에 /오토3 진단", sent.join("\n").indexOf("🤖 오토
 const today = kstDate(RealDate.now());
 const yday = kstDate(RealDate.now() - 86400000);
 r = say("x", "/요약", "오토3");
-t("/요약 = 페이지 주소", r.indexOf("https://limbj1218-cyber.github.io/chatlog/rooms/" + encodeURIComponent("오토3") + "/") !== -1, r);
+t("/요약 = 페이지 주소", r.indexOf("https://limbj1218-cyber.github.io/chatlog/rooms/" + encodeURIComponent("오토3") + "/") !== -1 &&
+    r.indexOf("오전 9시·오후 3시") !== -1, r);
 t("/요약 조교방에서도", say("x", "/요약", JO).indexOf("오토3사담방") !== -1);
 t("/요약 다른 방 무반응", say("x", "/요약", "오토2") === "");
 t("/요약올리기 관리자 아니면 무반응", say("철수", "/요약올리기", JO) === "");
@@ -229,36 +233,87 @@ t("토큰은 가림", up.indexOf("ghp_ABC") === -1 && up.indexOf("[비밀토큰]
 t("올린 뒤 답장", sent.join("\n").indexOf("✅ 오토3사담방 오늘 대화") !== -1, sent);
 t("진단: 마지막 올림", say("x", "/오토3", "오토3").indexOf("마지막 올림") !== -1);
 
-// 날짜가 바뀌면 첫 메시지 때 전날 것을 올린다
-shift = 86400000;
+// 9시·15시: 20분 전에 그때까지 대화를 올리고, 정리가 끝나면(올린 파일이 지워지면) 그 시각에 방에 알린다 (2026-12-03)
+const kstAt = (dayOff, hhmm) => {
+    const base = RealDate.now() + dayOff * 86400000;
+    const ds = Math.floor((base + 9 * 3600000) / 86400000) * 86400000 - 9 * 3600000;
+    const [h, m] = hhmm.split(":").map(Number);
+    return ds + h * 3600000 + m * 60000;
+};
+const setNow = (ms) => { shift = ms - RealDate.now(); };
+const d1 = kstDate(kstAt(1, "12:00")), d2 = kstDate(kstAt(2, "12:00"));
+const NOTICE = /📝 대화 요약이 업데이트됐어요 \(\d+\/\d+ 오전 9시까지\)/;
+const PAGE = "https://limbj1218-cyber.github.io/chatlog/rooms/" + encodeURIComponent("오토3") + "/";
+t("시계가 켜져 있음", ticks.length === 1);
+
+say("영희", "자기 전 마지막 말", "오토3");     // 올린 뒤에 더 한 말 → 다음 차례에 어제 것을 다시 올린다
+setNow(kstAt(1, "07:00"));
 say("영희", "새 날 첫 말", "오토3");
+r = say("x", "/요약", "오토3");
 await flush();
-t("날짜 바뀜 → 어제 것 올림 (덮어쓰기)", puts.length === 2 && puts[1].path === "chats/오토3-" + today + ".txt" &&
-    puts[1].text.indexOf("오늘 강의 몇 시예요") !== -1 && puts[1].text.indexOf("새 날 첫 말") === -1, puts.map((p) => p.path));
+t("메시지·/요약 으로는 안 올림", puts.length === 1, puts.map((p) => p.path));
+sent = []; tick(); await flush();
+t("7시엔 시계가 아무것도 안 함", puts.length === 1 && sent.length === 0, sent);
+
+setNow(kstAt(1, "08:41"));
+sent = []; tick(); await flush(); await flush();
+t("8:41 → 어제 것 + 오늘 지금까지 올림", puts.length === 3 &&
+    puts.some((p) => p.path === "chats/오토3-" + today + ".txt" && p.text.indexOf("자기 전 마지막 말") !== -1) &&
+    puts.some((p) => p.path === "chats/오토3-" + d1 + ".txt" && p.text.indexOf("새 날 첫 말") !== -1), puts.map((p) => p.path));
+t("올리기만 하고 아직 안 알림", sent.length === 0, sent);
+setNow(kstAt(1, "08:50"));
+tick(); await flush();
+t("8:50 에 다시 안 올림", puts.length === 3);
+setNow(kstAt(1, "09:00"));
+sent = []; tick(); await flush(); await flush();
+t("9시인데 정리 전(파일이 남아 있음) → 기다림", sent.length === 0, sent);
+delete gh["chats/오토3-" + today + ".txt"];
+setNow(kstAt(1, "09:01"));
+tick(); await flush(); await flush();
+t("2분 안엔 다시 안 봄", sent.length === 0, sent);
+delete gh["chats/오토3-" + d1 + ".txt"];
+setNow(kstAt(1, "09:02"));
+tick(); await flush(); await flush();
+t("정리 끝 → 오토3 에 알림", sent.length === 1 && sent[0].indexOf("오토3|") === 0 && NOTICE.test(sent[0]) &&
+    sent[0].indexOf(PAGE) !== -1 && sent[0].indexOf("정리 중이면") === -1, sent);
+sent = [];
+setNow(kstAt(1, "09:10")); tick(); await flush();
+t("한 번만 알림", sent.length === 0, sent);
+r = say("x", "/오토3", "오토3");
+t("진단에 마지막 알림", /요약 알림 09:00·15:00 · 마지막 \d+\/\d+ 오전 9시 ✅/.test(r), r);
+
+// 3시 — 그 사이 대화가 없었으면 올리지도 알리지도 않는다
+setNow(kstAt(1, "14:41")); sent = []; tick(); await flush();
+setNow(kstAt(1, "15:00")); tick(); await flush();
+setNow(kstAt(1, "15:45")); tick(); await flush();
+t("새 대화가 없으면 3시엔 조용히", puts.length === 3 && sent.length === 0, { puts: puts.length, sent });
+
+// 다음 날 — 올리기에 실패하면 2분 뒤 다시, 이미 다 올린 전날은 다시 안 올린다
+setNow(kstAt(2, "08:30"));
+say("영희", "셋째 날", "오토3");
+setNow(kstAt(2, "08:45"));
+putFail = 1; sent = [];
+tick(); await flush(); await flush();
+t("실패하면 남겨 둠 (전날은 이미 올려서 안 올림)", puts.length === 3 &&
+    (r = say("x", "/오토3", "오토3")).indexOf("⚠️ 요약: 올리기 실패") !== -1, r);
+setNow(kstAt(2, "08:46")); tick(); await flush();
+t("2분 안엔 다시 안 함", puts.length === 3);
+setNow(kstAt(2, "08:48")); tick(); await flush(); await flush();
+t("2분 뒤 다시 → 성공 (오늘 것만)", puts.length === 4 && puts[3].path === "chats/오토3-" + d2 + ".txt" &&
+    puts[3].text.indexOf("셋째 날") !== -1 && puts[3].text.indexOf("새 날 첫 말") === -1, puts.map((p) => p.path));
+t("성공 뒤 경고 없음", (r = say("x", "/오토3", "오토3")).indexOf("⚠️") === -1, r);
+// 정리가 40분 안에 안 끝나면 그냥 알린다 (새로고침 안내를 붙여서)
+setNow(kstAt(2, "09:00")); sent = []; tick(); await flush();
+setNow(kstAt(2, "09:30")); tick(); await flush();
+t("정리 전엔 안 알림", sent.filter((x) => x.indexOf("📝") !== -1).length === 0, sent);
+setNow(kstAt(2, "09:40")); sent = []; tick(); await flush();
+t("40분 지나면 그냥 알림", sent.length === 1 && NOTICE.test(sent[0]) && sent[0].indexOf("정리 중이면") !== -1, sent);
+
+// 다시 불러와도 (업데이트·재시작) 그날 기록·알림 상태가 이어진다
 await flush();
 let saved = JSON.parse(fs.readFileSync(path.join(PROJ, "data", "일일기록.json"), "utf8"));
-t("새 날 기록 1줄, 남은 일 없음", saved.days["오토3"].date === kstDate(RealDate.now() + shift) &&
-    saved.days["오토3"].lines.length === 1 && Object.keys(saved.pend).length === 0, saved);
-
-// 못 올리면 남겨 두었다가 10분 뒤 다시
-shift = 2 * 86400000;
-putFail = 1;
-say("영희", "셋째 날", "오토3");
-await flush();
-t("실패하면 남겨 둠", puts.length === 2 && (r = say("x", "/오토3", "오토3")).indexOf("못 올린 날 1개") !== -1, r);
-say("영희", "곧바로 또", "오토3");
-await flush();
-t("10분 안엔 다시 안 함", puts.length === 2);
-shift += 11 * 60000;
-say("영희", "11분 뒤", "오토3");
-await flush(); await flush();
-t("10분 뒤 다시 → 성공", puts.length === 3 && puts[2].text.indexOf("새 날 첫 말") !== -1, puts.map((p) => p.path));
-t("성공 뒤 경고 없음", (r = say("x", "/오토3", "오토3")).indexOf("⚠️") === -1, r);
-
-// 다시 불러와도 (업데이트·재시작) 그날 기록이 이어진다
-await flush();
-saved = JSON.parse(fs.readFileSync(path.join(PROJ, "data", "일일기록.json"), "utf8"));
-t("폰 파일에 오늘 기록", saved.days["오토3"].lines.some((l) => l.indexOf("11분 뒤") !== -1), saved.days);
+t("폰 파일에 오늘 기록·알림 상태", saved.days["오토3"].lines.some((l) => l.indexOf("셋째 날") !== -1) &&
+    saved.notice["오토3"].sent === true && Object.keys(saved.pend).length === 0, saved.notice);
 
 // ── 7. 삭제 감지 알림은 오토워커 조교방으로만 (2026-12-03) ──
 t("로더 코어 core-1203", say("x", "/오토3로더", "오토3").indexOf("core-1203") !== -1);

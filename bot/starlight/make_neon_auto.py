@@ -47,6 +47,7 @@ if NAME != '오토봇':   # 머리 주석의 파일 이름도 맞춘다
 # ── 1. 파일·네트워크·백그라운드 ──
 HAS_GH = 'function ghPutFile(' in s   # 오토봇3: 매일 대화 요약을 깃헙에 올린다 (2026-12-03)
 HAS_EXISTS = 'function mediaExists(' in s   # 오토봇3: 사진 파일이 있는지 (시간표.jpg/png, 2026-12-05)
+HAS_CLOCK = 'function startClock(' in s   # 오토봇3: 요약 9시·15시 시계·깃헙 파일 확인·먼저 말 걸기 (2026-12-03)
 cut('// ═══════════════ 앱 호환 계층 ═══════════════',
     '// ═══════════════ 자동응답 데이터 ═══════════════',
 r'''// ═══════════════ 앱 호환 계층 (StarLight NeonJS) ═══════════════
@@ -132,6 +133,37 @@ r'''/** 폰에 그 파일이 있는지 — true/false, 알 수 없으면 null (�
 function mediaExists(path) {
     try { if (typeof PLAT.exists === "function") { var r = PLAT.exists(String(path)); return r === null || r === undefined ? null : !!r; } } catch (e) {}
     return null;
+}
+
+// ═══════════════ 자동응답 데이터 ═══════════════''')
+
+if HAS_CLOCK:   # 요약 시계 — 메신저봇R 판의 java Timer·스레드 대신 setInterval·fetch·로더의 PLAT.send
+    rep('// ═══════════════ 자동응답 데이터 ═══════════════',
+r'''/** 깃헙 저장소에 그 파일이 아직 있는지 → done(true/false, 모르면 null) */
+function ghExists(path, token, done) {
+    (async function () {
+        var r = null;
+        try {
+            var f = PLAT.fetch || fetch;
+            var g = await f(ghContentsUrl(path) + "?ref=" + SUMMARY_BRANCH + "&t=" + new Date().getTime(), { headers: {
+                "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "User-Agent": "autobot3" } });
+            r = g.status === 200 ? true : (g.status === 404 ? false : null);
+        } catch (e) { r = null; }
+        try { done(r); } catch (e) {}
+    })();
+}
+
+/** 그 방에 먼저 말 걸기 — 로더 코어의 PLAT.send (봇 send → Chat.findRoom → 그 방 마지막 메시지의 방) */
+function platSend(room, text) {
+    try { return !!(PLAT.send && PLAT.send(String(room), String(text))); } catch (e) { return false; }
+}
+
+/** 백그라운드 시계 — 다시 컴파일하면 옛 setInterval 은 저절로 꺼진다 */
+function startClock(fn, ms) {
+    var si = PLAT.setInterval || (typeof setInterval === "function" ? setInterval : null);
+    if (!si) return "";
+    si(function () { try { fn(); } catch (e) {} }, ms);
+    return "setInterval";
 }
 
 // ═══════════════ 자동응답 데이터 ═══════════════''')

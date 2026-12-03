@@ -45,7 +45,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1203-9";
+var BOT_VER = "1203-10";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -127,8 +127,10 @@ function roomLabels(rooms) {
 }
 
 // ── 매일 대화 요약 페이지 (2026-12-03, 사용자: 오토3 방 대화를 매일 요약해 깃헙 페이지로) ──
-// 그날 대화를 폰에 모아 두었다가, 날짜(한국 시간)가 바뀐 뒤 그 방의 첫 메시지 때 전날 것을
-// 깃헙 chats/방이름-날짜.txt 로 올린다 → .github/workflows/summarize.yml 이 rooms/방이름/ 페이지를 갱신.
+// 그날 대화를 폰에 모아 두었다가 매일 SUMMARY_NOTICE_TIMES(오전 9시·오후 3시) 조금 전에 그때까지의 대화를
+// 깃헙 chats/방이름-날짜.txt 로 올린다 → .github/workflows/summarize.yml 이 rooms/방이름/ 페이지를 갱신 →
+// 그 시각에 방에 "대화 요약이 업데이트됐어요 + 주소" 를 알린다 (2026-12-03 사용자: 아침 9시·오후 3시, 그 시간까지 정리된 걸로).
+// 메시지가 와서 올리는 일은 없다 — /요약 은 주소만 보여 준다 (사용자). 관리자의 /요약올리기 만 바로 올린다.
 var SUMMARY_ROOMS = ["오토3"];                  // 요약할 방
 var SUMMARY_ADMINS = ["후파", "임병진"];         // /요약올리기·/오토3토큰 (대화명에 들어 있으면)
 var SUMMARY_REPO = "limbj1218-cyber/chatlog";
@@ -139,7 +141,12 @@ var SUMMARY_TOKEN_FILE = "요약토큰.txt";         // 깃헙 토큰 — chatlo
 var SUMMARY_FLUSH_EVERY = 10;                  // 몇 줄마다 폰에 저장할지
 var SUMMARY_DAY_MAX = 20000;                   // 하루 최대 줄 수
 var SUMMARY_KEEP_DAYS = 7;                     // 못 올린 날을 며칠까지 들고 있을지
-var SUMMARY_RETRY_MIN = 10;                    // 못 올렸으면 몇 분 뒤(다음 메시지 때) 다시
+var SUMMARY_RETRY_MIN = 10;                    // /요약올리기 때 밀린 날을 다시 올리는 간격
+var SUMMARY_NOTICE_TIMES = ["09:00", "15:00"];  // 이 시각(한국)에 그때까지 정리된 페이지를 방에 알린다
+var SUMMARY_PREP_MIN = 20;                     // 알리기 몇 분 전에 대화를 올리는지 (정리에 8~13분 걸린다)
+var SUMMARY_WAIT_MIN = 40;                     // 알릴 시각부터 정리가 끝나길 몇 분까지 기다리는지 (넘으면 그냥 알린다)
+var SUMMARY_CHECK_MIN = 2;                     // 정리가 끝났는지(올린 파일이 지워졌는지) 몇 분마다 보는지
+var SUMMARY_TICK_SEC = 30;                     // 시계가 몇 초마다 도는지
 // ────────────────────────────────────────────────────────
 
 var REFRESH_MS = REFRESH_MIN * 60 * 1000;
@@ -338,6 +345,55 @@ function ghPutFile(path, text, message, token, done) {
 /** 폰에 그 파일이 있는지 — true/false, 알 수 없으면 null */
 function mediaExists(path) {
     try { return !!new java.io.File(path).exists(); } catch (e) { return null; }
+}
+
+/** 깃헙 저장소에 그 파일이 아직 있는지 → done(true/false, 모르면 null). 백그라운드에서 */
+function ghExists(path, token, done) {
+    var started = startThread(function () {
+        var r = null;
+        try {
+            var g = ghHttp("GET", ghContentsUrl(path) + "?ref=" + SUMMARY_BRANCH + "&t=" + new Date().getTime(), token, null);
+            r = g.code === 200 ? true : (g.code === 404 ? false : null);
+        } catch (e) { r = null; }
+        try { done(r); } catch (e) {}
+    });
+    if (!started) { try { done(null); } catch (e) {} }
+}
+
+/** 그 방에 먼저 말 걸기 (메시지가 오지 않았어도) — 메신저봇R 은 BotManager.getCurrentBot().send 만 된다 */
+function platSend(room, text) {
+    try {
+        if (typeof BotManager !== "undefined" && BotManager && BotManager.getCurrentBot) {
+            return !!BotManager.getCurrentBot().send(String(room), String(text));
+        }
+    } catch (e) {}
+    return false;
+}
+
+/** 백그라운드 시계 — ms 마다 fn. 다시 불러오면(업데이트) 옛 시계는 스스로 멈춘다. 켠 종류를 돌려준다 ("" = 못 켬) */
+function startClock(fn, ms) {
+    var key = "chatbot.autobot3.sumclock.gen";
+    var gen = String(new Date().getTime()) + "-" + Math.random();
+    try { java.lang.System.setProperty(key, gen); } catch (e) {}
+    var mine = function () {
+        try { return String(java.lang.System.getProperty(key)) === gen; } catch (e) { return true; }
+    };
+    try {
+        var timer = new java.util.Timer("autobot3-summary", true);
+        timer.schedule(new JavaAdapter(java.util.TimerTask, { run: function () {
+            if (!mine()) { try { timer.cancel(); } catch (e) {} return; }
+            try { fn(); } catch (e) {}
+        } }), ms, ms);
+        return "Timer";
+    } catch (e) {}
+    var ok = startThread(function () {
+        while (mine()) {
+            try { java.lang.Thread.sleep(ms); } catch (e) { return; }
+            if (!mine()) return;
+            try { fn(); } catch (e) {}
+        }
+    });
+    return ok ? "Thread" : "";
 }
 
 // ═══════════════ 자동응답 데이터 ═══════════════
@@ -1166,6 +1222,9 @@ var sumBusy = {};         // 올리는 중인 "방|날짜"
 var sumLastTry = 0;
 var sumTok = null;        // 토큰 (null = 아직 안 읽음)
 var lastSumErr = null;
+var sumReplier = {};      // 방 → 마지막으로 메시지가 온 replier (먼저 말 걸기가 안 될 때 예비)
+var sumClock = "";        // 켠 시계 종류 ("" = 못 켬)
+var sumTickAt = 0;        // 시계가 마지막으로 돈 때
 
 function sumPath(name) {
     if (BASE_DIR) return BASE_DIR + "/" + name;
@@ -1241,7 +1300,7 @@ function sumIsAdmin(sender) {
 
 function sumLoad() {
     if (SUM) return SUM;
-    SUM = { days: {}, pend: {}, last: {} };
+    SUM = { days: {}, pend: {}, last: {}, upAt: {}, sentN: {}, said: {}, notice: {}, noticeLast: {} };
     var p = sumPath(SUMMARY_FILE);
     if (p) {
         try {
@@ -1252,6 +1311,11 @@ function sumLoad() {
                     SUM.days = o.days || {};
                     SUM.pend = o.pend || {};
                     SUM.last = o.last || {};
+                    SUM.upAt = o.upAt || {};            // 방 → 마지막으로 올리기에 성공한 때
+                    SUM.sentN = o.sentN || {};          // "방|날짜" → 그날 몇 줄까지 올렸는지
+                    SUM.said = o.said || {};            // 방 → 마지막 알림 때의 upAt (그 뒤 새로 올린 게 없으면 안 알린다)
+                    SUM.notice = o.notice || {};        // 방 → 지금 차례 { slot, prep, tryAt, fail, paths, checkAt, gone, sent }
+                    SUM.noticeLast = o.noticeLast || {}; // 방 → 마지막 알림 { label, at, ok }
                 }
             }
         } catch (e) { lastSumErr = "기록 파일을 못 읽음: " + e; }
@@ -1285,11 +1349,9 @@ function sumToken() {
     return sumTok;
 }
 
-/** 메시지 하나를 그날 기록에 더한다. 날짜가 바뀌었으면 전날 것을 올릴 차례로 넘기고 올린다 */
-function sumNote(room, sender, msg) {
-    if (SUMMARY_ROOMS.indexOf(room) === -1) return;
+/** 날짜가 바뀌었으면 전날 기록을 올릴 차례(pend)로 넘기고 오늘 기록을 새로 연다 → 오늘 기록 */
+function sumRoll(room, now) {
     var all = sumLoad();
-    var now = new Date().getTime();
     var today = kstDateOf(now);
     var day = all.days[room];
     if (!day || day.date !== today) {
@@ -1302,15 +1364,22 @@ function sumNote(room, sender, msg) {
             }
         }
         day = all.days[room] = { date: today, lines: [] };
-        sumLastTry = 0;            // 바뀐 날엔 기다리지 않고 바로 올린다
         sumSave();
     }
+    return day;
+}
+
+/** 메시지 하나를 그날 기록에 더한다 (올리기는 시계가 정해진 때에만 한다 — 메시지로는 안 올린다) */
+function sumNote(room, sender, msg, replier) {
+    if (SUMMARY_ROOMS.indexOf(room) === -1) return;
+    if (replier) sumReplier[room] = replier;
+    var now = new Date().getTime();
+    var day = sumRoll(room, now);
     var text = String(msg);
     if (text.replace(/^\s+/, "").charAt(0) !== PREFIX && day.lines.length < SUMMARY_DAY_MAX) {
         day.lines.push(sumScrub("[" + sender + "] [" + kstClockOf(now) + "] " + text));
         if (++sumSince >= SUMMARY_FLUSH_EVERY) { sumSince = 0; sumSave(); }
     }
-    sumKick(now);
 }
 
 /** 못 올린 날이 있으면 올린다 (백그라운드) */
@@ -1329,10 +1398,12 @@ function sumKick(now) {
 }
 
 /** 하루치를 chats/방-날짜.txt 로 올린다. 다 되면 done(ok, code, note) */
+function sumChatPath(room, date) { return "chats/" + sumSafe(room) + "-" + date + ".txt"; }
+
 function sumPutDay(p, tok, done) {
     var key = p.room + "|" + p.date;
     sumBusy[key] = true;
-    var path = "chats/" + sumSafe(p.room) + "-" + p.date + ".txt";
+    var path = sumChatPath(p.room, p.date);
     ghPutFile(path, p.lines.join("\n") + "\n", "요약: " + p.room + " " + p.date, tok,
         function (ok, code, note) {
             sumBusy[key] = false;
@@ -1340,6 +1411,8 @@ function sumPutDay(p, tok, done) {
             all.last[p.room] = { date: p.date, ok: ok, code: code, n: p.lines.length, at: new Date().getTime() };
             if (ok) {
                 if (all.pend[key] === p) delete all.pend[key];
+                all.upAt[p.room] = new Date().getTime();
+                all.sentN[key] = p.lines.length;
                 lastSumErr = null;
             } else {
                 lastSumErr = "올리기 실패 " + p.date + " (HTTP " + code + ")" +
@@ -1348,6 +1421,142 @@ function sumPutDay(p, tok, done) {
             sumSave();
             if (done) done(ok, code, note);
         });
+}
+
+// ── 정해진 시각에 올리고 알리기 (2026-12-03 사용자: 아침 9시·오후 3시, 그 시간까지 정리된 걸로) ──
+// 알릴 시각 SUMMARY_PREP_MIN 분 전: 밀린 날 + 오늘 지금까지의 대화를 올린다 (오늘 것은 지난번보다 늘었을 때만).
+// 알릴 시각부터: 올린 chats/ 파일이 깃헙에서 지워지면(= 정리 끝) 알린다. SUMMARY_WAIT_MIN 분이 지나면 그냥 알린다.
+// 지난 알림 뒤로 새로 올린 게 없으면(대화가 없었으면) 알리지 않는다. 폰이 그 시간에 잠들어 있었으면 깨어난 뒤
+// 기다리는 시간 안에서만 이어서 한다. 하는 일은 전부 백그라운드(시계·스레드·fetch)다.
+
+/** 오늘(한국) 그 "HH:MM" 의 ms */
+function kstTodayAt(now, hhmm) {
+    var dayStart = Math.floor((now + 9 * 3600000) / 86400000) * 86400000 - 9 * 3600000;
+    var p = String(hhmm).split(":");
+    return dayStart + Number(p[0]) * 3600000 + Number(p[1] || 0) * 60000;
+}
+
+/** 지금 맡은 차례 { key, at, label } — 없으면 null */
+function sumActiveSlot(now) {
+    for (var i = 0; i < SUMMARY_NOTICE_TIMES.length; i++) {
+        var at = kstTodayAt(now, SUMMARY_NOTICE_TIMES[i]);
+        if (now >= at - SUMMARY_PREP_MIN * 60000 && now < at + (SUMMARY_WAIT_MIN + 10) * 60000) {
+            var d = new Date(at + 9 * 3600000), h = d.getUTCHours(), m = d.getUTCMinutes();
+            var label = (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + " " + (h < 12 ? "오전 " : "오후 ") +
+                (h % 12 === 0 ? 12 : h % 12) + "시" + (m ? " " + m + "분" : "");
+            return { key: kstDateOf(at) + " " + SUMMARY_NOTICE_TIMES[i], at: at, label: label };
+        }
+    }
+    return null;
+}
+
+/** 밀린 날 + 오늘 지금까지를 올린다. 올린 파일 경로는 st.paths 에 */
+function sumPrepare(room, now, st) {
+    var all = sumLoad();
+    var day = sumRoll(room, now);
+    st.prep = true;
+    st.tryAt = now;
+    st.fail = false;
+    var tok = sumToken();
+    if (!tok) { lastSumErr = "깃헙 토큰이 없어요 (/오토3토큰)"; return; }
+    var jobs = [], k;
+    for (k in all.pend) {
+        if (!all.pend.hasOwnProperty(k) || all.pend[k].room !== room || sumBusy[k]) continue;
+        // 그날을 이미 끝까지 올렸으면(지난 차례에 그날 대화를 다 올렸다) 다시 올리지 않는다 — 정리를 또 돌리지 않게
+        if ((all.sentN[k] || 0) === all.pend[k].lines.length) { delete all.pend[k]; continue; }
+        jobs.push(all.pend[k]);
+    }
+    var tk = room + "|" + day.date;
+    if (day.lines.length > 0 && (all.sentN[tk] || 0) !== day.lines.length && !sumBusy[tk]) {
+        jobs.push({ room: room, date: day.date, lines: day.lines.slice() });
+    }
+    for (var i = 0; i < jobs.length; i++) {
+        (function (p) {
+            sumPutDay(p, tok, function (ok) {
+                if (ok) {
+                    var path = sumChatPath(p.room, p.date);
+                    if (st.paths.indexOf(path) === -1) st.paths.push(path);
+                    st.gone = false;
+                } else st.fail = true;
+                sumSave();
+            });
+        })(jobs[i]);
+    }
+    sumSave();
+}
+
+/** 올린 파일이 다 지워졌는지(= 정리 끝) 본다 → done(true/false) */
+function sumCheckGone(paths, tok, done) {
+    var left = paths.slice();
+    function next() {
+        if (left.length === 0) { done(true); return; }
+        ghExists(left.shift(), tok, function (ex) {
+            if (ex === false) next(); else done(false);
+        });
+    }
+    next();
+}
+
+/** 그 방에 알린다 (먼저 말 걸기 → 안 되면 그 방 마지막 메시지의 replier) */
+function sumSay(room, text) {
+    if (platSend(room, text)) return true;
+    try { var rp = sumReplier[room]; if (rp) { rp.reply(String(text)); return true; } } catch (e) {}
+    return false;
+}
+
+function sumAnnounce(room, st, slot, done) {
+    var all = sumLoad();
+    var text = "📝 대화 요약이 업데이트됐어요 (" + slot.label + "까지)\n" + sumPageUrl(room) +
+        (done ? "" : "\n(아직 정리 중이면 잠시 뒤 새로고침해 주세요)");
+    var ok = sumSay(room, text);
+    all.noticeLast[room] = { label: slot.label, at: new Date().getTime(), ok: ok };
+    if (!ok) { lastSumErr = roomLabel(room) + " 에 요약 알림을 못 보냈어요 (그 방에서 한 번 말이 오가면 보낼 길이 생겨요)"; return false; }
+    st.sent = true;
+    all.said[room] = all.upAt[room] || 0;
+    sumSave();
+    return true;
+}
+
+/** 시계가 SUMMARY_TICK_SEC 마다 부른다 */
+function sumTick(now) {
+    sumTickAt = now;
+    var slot = sumActiveSlot(now);
+    if (!slot) return;
+    var all = sumLoad();
+    for (var i = 0; i < SUMMARY_ROOMS.length; i++) {
+        var room = SUMMARY_ROOMS[i];
+        var st = all.notice[room];
+        if (!st || st.slot !== slot.key) {
+            st = all.notice[room] = { slot: slot.key, prep: false, tryAt: 0, fail: false, paths: [], checkAt: 0, gone: false, sent: false };
+            sumSave();
+        }
+        if (st.sent) continue;
+        var deadline = slot.at + SUMMARY_WAIT_MIN * 60000;
+        // ① 올리기 — 차례마다 한 번, 실패했으면 몇 분 뒤 다시 (기다리는 시간 안에서)
+        if (!st.prep) { sumPrepare(room, now, st); continue; }
+        if (st.fail && now - st.tryAt >= SUMMARY_CHECK_MIN * 60000 && now < deadline) { sumPrepare(room, now, st); continue; }
+        // ② 알리기 — 알릴 시각부터
+        if (now < slot.at) continue;
+        var busy = false;
+        for (var bk in sumBusy) if (sumBusy.hasOwnProperty(bk) && sumBusy[bk] && bk.indexOf(room + "|") === 0) busy = true;
+        if (busy && now < deadline) continue;
+        if ((all.upAt[room] || 0) <= (all.said[room] || 0)) { st.sent = true; st.skip = true; sumSave(); continue; }   // 새로 올린 게 없다
+        if (st.paths.length === 0 || st.gone || now >= deadline) {
+            sumAnnounce(room, st, slot, st.paths.length === 0 || st.gone);
+            continue;
+        }
+        if (now - st.checkAt < SUMMARY_CHECK_MIN * 60000) continue;
+        st.checkAt = now;
+        var tok = sumToken();
+        if (!tok) continue;
+        (function (room, st, slot) {
+            sumCheckGone(st.paths, tok, function (gone) {
+                if (!gone || st.sent) return;
+                st.gone = true;
+                sumAnnounce(room, st, slot, true);
+            });
+        })(room, st, slot);
+    }
 }
 
 /** "12/03 00:05" (한국 시간) */
@@ -1364,6 +1573,11 @@ function sumDiag(room) {
         var day = all.days[room], last = all.last[room];
         out += "\n요약 오늘 " + (day && day.date === kstDateOf(new Date().getTime()) ? day.lines.length : 0) + "줄" +
             (last ? " · 마지막 올림 " + last.date.substring(5).replace("-", "/") + (last.ok ? " ✅" : " ❌") : "");
+        var nl = all.noticeLast[room];
+        out += "\n요약 알림 " + SUMMARY_NOTICE_TIMES.join("·") +
+            (nl ? " · 마지막 " + nl.label + (nl.ok ? " ✅" : " ❌") : "");
+        if (!sumClock) out += "\n⚠️ 요약: 시계를 못 켰어요 (정해진 시각에 올리고 알리지 못해요)";
+        else if (sumTickAt && new Date().getTime() - sumTickAt > 5 * 60000) out += "\n⚠️ 요약: 시계가 " + Math.round((new Date().getTime() - sumTickAt) / 60000) + "분째 안 돌았어요";
     }
     var pend = 0;
     for (var k in all.pend) if (all.pend.hasOwnProperty(k)) pend++;
@@ -1396,7 +1610,7 @@ function sumCommand(room, text, sender, replier) {
     if (text === PREFIX + "요약") {
         var rs = SUMMARY_ROOMS.indexOf(room) !== -1 ? [room] : SUMMARY_ROOMS, lines = [];
         for (var i = 0; i < rs.length; i++) lines.push("📝 " + roomLabel(rs[i]) + " 대화 요약\n" + sumPageUrl(rs[i]));
-        replier.reply(lines.join("\n\n") + "\n(날짜가 바뀐 뒤 첫 대화가 오면 전날 대화가 정리돼요)");
+        replier.reply(lines.join("\n\n") + "\n(매일 오전 9시·오후 3시에 그때까지의 대화로 업데이트돼요)");
         return true;
     }
     if (text === PREFIX + "요약올리기") {
@@ -1629,8 +1843,8 @@ function response(room, msg, sender, isGroupChat, replier, who) {
         // ② 대화 기록 (삭제된 메시지 되짚어보기용)
         try { logMessage(room, sender, msg); } catch (e) {}
 
-        // ②-2 매일 대화 요약 — 그날 기록에 더하고, 날짜가 바뀌었으면 전날 것을 올린다 (백그라운드)
-        try { sumNote(room, sender, msg); } catch (e) { lastSumErr = String(e); }
+        // ②-2 매일 대화 요약 — 그날 기록에 더하기만 한다 (올리기·알리기는 시계가 9시·15시에)
+        try { sumNote(room, sender, msg, replier); } catch (e) { lastSumErr = String(e); }
         if (sumCommand(room, text, sender, replier)) return;
 
         // ③ 기록 조회 — 지정한 방에서만, 누구나
@@ -1726,6 +1940,11 @@ function response(room, msg, sender, isGroupChat, replier, who) {
             if (shouldReportError(text)) replier.reply("⚠️ 오토봇3 오류: " + e);
         } catch (e2) {}
     }
+}
+
+// 요약 시계 켜기 — 9시·15시 올리기·알리기 (요약할 방이 있을 때만)
+if (SUMMARY_ROOMS.length > 0) {
+    try { sumClock = startClock(function () { sumTick(new Date().getTime()); }, SUMMARY_TICK_SEC * 1000); } catch (e) { lastSumErr = "시계: " + e; }
 }
 
 // 스크립트가 켜질 때 미리 받아둔다 (여기서는 기다려도 된다)
