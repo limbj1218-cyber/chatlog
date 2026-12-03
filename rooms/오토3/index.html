@@ -254,6 +254,53 @@ footer { text-align: center; color: var(--sub); font-size: 12.5px; margin-top: 4
 <!-- ═══════════════════════════════════════════
      새 날짜 블록(.day-accordion)은 날짜 내림차순 위치에 삽입 (최신이 위)
      ═══════════════════════════════════════════ -->
+<div class="day-accordion">
+  <button class="day-accordion-header" onclick="toggleDay(this)">
+    <div class="day-accordion-left">
+      <span class="day-accordion-arrow">▼</span>
+      <span class="day-accordion-date">12/3 (목)</span>
+      <span class="day-accordion-badge">오늘</span>
+    </div>
+    <div class="day-accordion-summary">전체 메시지 111 · 주요 Q&amp;A 4 · 인사이트 3</div>
+  </button>
+  <div class="day-accordion-body"><div class="day-accordion-content">
+    <div class="stats-bar">
+      <div class="stat-pill"><span class="num">111</span><span class="label">전체 메시지</span></div>
+      <div class="stat-pill"><span class="num">4</span><span class="label">주요 Q&amp;A</span></div>
+      <div class="stat-pill"><span class="num">3</span><span class="label">인사이트</span></div>
+      <div class="stat-pill"><span class="num">2</span><span class="label">공지</span></div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">📢</div><div class="section-title">주요 공지</div></div>
+      <div class="insight-card"><div class="insight-emoji">📢</div><div class="insight-body"><h3>충사마 조교 · 오전 9:28</h3><p>강의 일정을 놓치지 말고 꼭 참석해 달라고 안내했습니다. 강의 전까지 궁금한 점은 열심히 일하는 &#39;후파봇&#39;에게 물어볼 수 있다고 알렸고, 아직 조정 중이지만 수강생이 쉽고 편하게 이용할 수 있도록 다듬고 있으니 조금만 기다려 달라고 당부했습니다.</p><span class="insight-tag tag-important">중요 공지</span></div></div>
+      <div class="insight-card"><div class="insight-emoji">📢</div><div class="insight-body"><h3>아는아이 조교 · 오후 9:32</h3><p>새로 들어온 멤버에게 닉네임을 &#39;이@름(닉네임)&#39; 양식에 맞게 변경해 달라고 요청했습니다. 입장 때마다 오픈채팅봇도 닉네임 양식 안내를 반복해 전달했습니다.</p><span class="insight-tag tag-notice">공지</span></div></div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">🏆</div><div class="section-title">오늘의 MVP</div></div>
+    <div class="mvp-grid">
+<div class="mvp-card"><div class="mvp-avatar">🥇</div><div><div class="mvp-name">후파 <span class="mvp-role">조교</span></div><div class="mvp-desc">카페 가입 순서, 다시보기 제공 대상, 후기 이벤트 프로그램 지급 시점 등 수강생들이 가장 궁금해한 질문에 연달아 답했습니다. 신규 입장자도 빠르게 맞이했습니다.</div></div></div>
+<div class="mvp-card"><div class="mvp-avatar">🥈</div><div><div class="mvp-name">버터떡 <span class="mvp-role">조교</span></div><div class="mvp-desc">신규 입장자를 환영하고 맥·윈도우 세팅 질문에 답했으며, 보너스 프로그램이 3기 카페에 올라온다고 안내했습니다.</div></div></div>
+<div class="mvp-card"><div class="mvp-avatar">🥉</div><div><div class="mvp-name">고@진(머쓰트) <span class="mvp-role">멤버</span></div><div class="mvp-desc">새로 들어오는 분들에게 여러 차례 &#39;어서오세요&#39; 인사를 건네 방의 분위기를 따뜻하게 만들었습니다.</div></div></div>
+</div></div>
+    <div class="section"><div class="section-header"><div class="section-icon">💬</div><div class="section-title">주요 Q&amp;A</div></div>
+<div class="qa-card" onclick="toggleQa(this)"><div class="qa-header"><div class="qa-q-icon">Q</div><div class="qa-question">3기 결제 수강생은 어제 무료강의(무강) 다시보기를 어디서 볼 수 있나요?</div><span class="qa-count">4회</span><span class="qa-toggle">▼</span></div><div class="qa-body"><div class="qa-answer"><div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">후파 · 머니토리 조교</span></div><p>수강생에게는 다시보기가 제공되며, 3기 카페 가입 승인이 완료되면 카페에서 볼 수 있습니다. 카페 가입은 순차적으로 처리되고, 승인은 다음 주 화요일쯤 될 것 같다고 안내했습니다.</p></div></div></div>
+<div class="qa-card" onclick="toggleQa(this)"><div class="qa-header"><div class="qa-q-icon">Q</div><div class="qa-question">후기 이벤트 추가 프로그램이나 보너스 프로그램은 어디서 받나요?</div><span class="qa-count">3회</span><span class="qa-toggle">▼</span></div><div class="qa-body"><div class="qa-answer"><div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">후파 · 정신차린웨이드 · 버터떡 조교</span></div><p>3기 수강생에게는 모두 제공되며, 보너스 프로그램과 리뷰 이벤트 자료·특강 VOD도 모두 3기 카페에 올라올 예정입니다. 카페 승인이 완료된 뒤에 받을 수 있습니다.</p></div></div></div>
+<div class="qa-card" onclick="toggleQa(this)"><div class="qa-header"><div class="qa-q-icon">Q</div><div class="qa-question">3기 카페에 아직 입장이 안 되는데 무엇을 잘못한 건가요?</div><span class="qa-count">3회</span><span class="qa-toggle">▼</span></div><div class="qa-body"><div class="qa-answer"><div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">후파 · 충사마 · 아는아이 조교</span></div><p>잘못 기입한 것이 아니라 카페가 아직 준비 중입니다. 강의 시작 전에 순차적으로 가입 승인과 안내가 진행되며, 가입 처리에는 시간이 조금 걸립니다.</p></div></div></div>
+<div class="qa-card" onclick="toggleQa(this)"><div class="qa-header"><div class="qa-q-icon">Q</div><div class="qa-question">맥에서 클로드를 쓰면 실행 권한 허용 창이 안 나오나요?</div><span class="qa-toggle">▼</span></div><div class="qa-body"><div class="qa-answer"><div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">버터떡 · 아는아이 조교</span></div><p>맥과 윈도우 모두 세팅하면 된다고 안내했고, 이런 설정 질문도 클로드에게 물어보면 해결된다고 했습니다. 수강생 구@기님은 세션 대화창 아래에서 권한 무시 설정을 하라고 팁을 주었습니다.</p></div></div></div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">💡</div><div class="section-title">인사이트 &amp; 팁</div></div>
+      <div class="insight-card"><div class="insight-emoji">🔧</div><div class="insight-body"><h3>구@기(쇼츠코인)</h3><p>클로드 사용 중 실행 권한 요청이 번거로울 때는 세션 대화창 아래의 권한 무시 설정을 켜면 된다고 공유했습니다.</p><span class="insight-tag tag-tip">권한 설정</span></div></div>
+      <div class="insight-card"><div class="insight-emoji">💡</div><div class="insight-body"><h3>아는아이 조교</h3><p>설정이나 사용법이 막힐 때는 그것마저도 클로드에게 물어보면 해결할 수 있다고 조언했습니다.</p><span class="insight-tag tag-tip">클로드 활용</span></div></div>
+      <div class="insight-card"><div class="insight-emoji">🛠️</div><div class="insight-body"><h3>구@기(쇼츠코인)</h3><p>코덱스 사용량이 오늘 리셋되었다며 마음껏 써 보라고 알렸습니다.</p><span class="insight-tag tag-info">코덱스 리셋</span></div></div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">🕒</div><div class="section-title">타임라인</div></div>
+    <div class="timeline">
+<div class="tl-item"><div class="tl-time">오전 8:49~오전 11:00</div><div class="tl-text">조교들이 수강생 편의와 안정적인 운영을 위한 채널톡 도입을 알렸고, 첫 입장자들이 인사를 나눴습니다. 충사마 조교는 일정 참석과 후파봇 활용을 당부했습니다.</div></div>
+<div class="tl-item"><div class="tl-time">오전 11:19~오후 1:40</div><div class="tl-text">어제 무료강의 이야기를 하며 다시보기 위치를 물었고, 조교들이 3기 카페에 올라올 예정이라고 답했습니다. 카페 가입은 순차 처리라는 안내도 나왔습니다.</div></div>
+<div class="tl-item"><div class="tl-time">오후 2:09~오후 4:10</div><div class="tl-text">신규 멤버가 이어서 들어와 인사했고, 맥에서 클로드 실행 권한이 안 뜨는 문제로 설정 팁이 오갔습니다.</div></div>
+<div class="tl-item"><div class="tl-time">오후 5:39~오후 7:30</div><div class="tl-text">다시보기·후기 프로그램 제공과 카페 승인 일정에 대한 문의가 집중되었고, 조교들이 다음 주 화요일쯤 승인될 것이라고 안내했습니다.</div></div>
+<div class="tl-item"><div class="tl-time">오후 9:17~오후 11:54</div><div class="tl-text">맥·윈도우 세팅 안내와 닉네임 양식 변경 요청이 있었고, 늦은 시간에도 신규 수강생들이 인사하며 수익화 목표와 강의 기대감을 나눴습니다.</div></div>
+</div></div>
+  </div></div>
+</div>
 <!-- ═══ 날짜 블록 끝 ═══ -->
 </div>
 
@@ -261,11 +308,17 @@ footer { text-align: center; color: var(--sub); font-size: 12.5px; margin-top: 4
   <div class="section-header"><div class="section-icon">📊</div><div class="section-title">누적 질문 랭킹</div></div>
   <ul class="faq-bar-list">
     <!-- ═══ FAQ 랭킹: 정리 때마다 갱신 ═══ -->
+<li class="faq-bar-item"><div class="faq-bar-label"><span>무강 다시보기 위치</span><span class="cnt">4</span></div><div class="faq-bar-track"><div class="faq-bar-fill" data-pct="100"></div></div></li>
+<li class="faq-bar-item"><div class="faq-bar-label"><span>카페 가입·승인 시점</span><span class="cnt">3</span></div><div class="faq-bar-track"><div class="faq-bar-fill" data-pct="75"></div></div></li>
+<li class="faq-bar-item"><div class="faq-bar-label"><span>보너스·후기 프로그램 수령</span><span class="cnt">3</span></div><div class="faq-bar-track"><div class="faq-bar-fill" data-pct="75"></div></div></li>
+<li class="faq-bar-item"><div class="faq-bar-label"><span>맥/윈도우 클로드 설정</span><span class="cnt">1</span></div><div class="faq-bar-track"><div class="faq-bar-fill" data-pct="25"></div></div></li>
     <!-- ═══ FAQ 랭킹 끝 ═══ -->
   </ul>
   <div class="section-header"><div class="section-icon">💬</div><div class="section-title">베스트 답변</div></div>
   <!-- ═══ FAQ 베스트 답변(.qa-card 재사용): 정리 때마다 갱신 ═══ -->
-  <div class="empty-hint">아직 쌓인 질문이 없어요. 대화가 정리되면 자동으로 채워집니다.</div>
+<div class="qa-card" onclick="toggleQa(this)"><div class="qa-header"><div class="qa-q-icon">Q</div><div class="qa-question">3기 결제 수강생은 어제 무료강의(무강) 다시보기를 어디서 볼 수 있나요?</div><span class="qa-count">4회</span><span class="qa-toggle">▼</span></div><div class="qa-body"><div class="qa-answer"><div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">후파 · 머니토리 조교</span></div><p>수강생에게는 다시보기가 제공되며, 3기 카페 가입 승인이 완료되면 카페에서 볼 수 있습니다. 승인은 다음 주 화요일쯤 될 것 같다고 안내했습니다.</p></div></div></div>
+<div class="qa-card" onclick="toggleQa(this)"><div class="qa-header"><div class="qa-q-icon">Q</div><div class="qa-question">후기 이벤트 추가 프로그램이나 보너스 프로그램은 어디서 받나요?</div><span class="qa-count">3회</span><span class="qa-toggle">▼</span></div><div class="qa-body"><div class="qa-answer"><div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">후파 · 버터떡 조교</span></div><p>3기 수강생에게는 모두 제공되며, 보너스 프로그램과 리뷰 이벤트 자료·특강 VOD도 3기 카페에 올라올 예정입니다.</p></div></div></div>
+<div class="qa-card" onclick="toggleQa(this)"><div class="qa-header"><div class="qa-q-icon">Q</div><div class="qa-question">3기 카페에 아직 입장이 안 되는데 무엇을 잘못한 건가요?</div><span class="qa-count">3회</span><span class="qa-toggle">▼</span></div><div class="qa-body"><div class="qa-answer"><div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">후파 · 충사마 · 아는아이 조교</span></div><p>잘못 기입한 것이 아니라 카페가 아직 준비 중이며, 강의 시작 전에 순차적으로 가입 승인과 안내가 진행됩니다.</p></div></div></div>
   <!-- ═══ FAQ 베스트 답변 끝 ═══ -->
 </div>
 
@@ -273,6 +326,9 @@ footer { text-align: center; color: var(--sub); font-size: 12.5px; margin-top: 4
   <input type="text" class="glossary-search" id="glossarySearch" placeholder="🔍 용어 검색...">
   <div class="glossary-grid" id="glossaryGrid">
     <!-- ═══ 용어사전(.glossary-card): 새 용어가 나올 때마다 추가 (가나다순) ═══ -->
+<div class="glossary-card"><div class="glossary-term">무강</div><div class="glossary-def">무료강의의 줄임말. 수강 전 누구나 들을 수 있는 무료 특강입니다.</div></div>
+<div class="glossary-card"><div class="glossary-term">수창</div><div class="glossary-def">수익창출의 줄임말. 유튜브 수익창출 승인을 뜻합니다.</div></div>
+<div class="glossary-card"><div class="glossary-term">후파봇</div><div class="glossary-def">방에서 수강생 질문에 자동으로 답해 주는 봇입니다.</div></div>
     <!-- ═══ 용어사전 끝 ═══ -->
   </div>
   <div class="empty-hint" id="glossaryEmpty">아직 등록된 용어가 없어요. 대화에서 용어가 나오면 자동으로 채워집니다.</div>
