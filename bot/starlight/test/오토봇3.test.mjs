@@ -373,6 +373,25 @@ say("철수", "/사진삭제 모름", JO);
 await flush();
 t("파일에서도 지워짐", fs.readFileSync(path.join(PROJ, "data", "사진응답.json"), "utf8") === "{}");
 
+// ── 9. 설명서 사진 — 조교방에서만 (2026-12-03) ──
+// "메뉴얼"·"매뉴얼" (슬래시 없이) → 조교방에서만 폰의 사진
+sdcard = new Set([DL + "메뉴얼.jpg", DL + "매뉴얼.png"]);
+roomMedia = [];
+say("철수", "메뉴얼", JO);
+t("메뉴얼 → 사진 (조교방)", roomMedia.join() === JO + "|" + DL + "메뉴얼.jpg", roomMedia);
+roomMedia = [];
+say("철수", "매뉴얼", JO);
+t("매뉴얼 → 사진 (조교방)", roomMedia.join() === JO + "|" + DL + "매뉴얼.png", roomMedia);
+roomMedia = [];
+say("철수", "/메뉴얼", JO); say("철수", "/매뉴얼", JO);
+t("/ 붙여도 사진 (조교방)", roomMedia.join() === JO + "|" + DL + "메뉴얼.jpg," + JO + "|" + DL + "매뉴얼.png", roomMedia);
+roomMedia = [];
+for (const rn of ["오토3", "오토3프프"]) for (const w of ["메뉴얼", "매뉴얼", "/메뉴얼", "/매뉴얼"]) say("철수", w, rn);
+t("메뉴얼 사진은 오토3·오토3프프 에선 무반응", roomMedia.length === 0, roomMedia);
+t("메뉴얼 은 등록 거절", say("철수", "/사진 메뉴얼", JO).indexOf("고정 명령어") !== -1 &&
+    say("철수", "/등록_매뉴얼_x", JO).indexOf("고정 명령어") !== -1);
+sdcard = new Set();
+
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });
 process.exit(bad ? 1 : 0);

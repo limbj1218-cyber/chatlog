@@ -46,7 +46,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1203-5s11";
+var BOT_VER = "1203-9s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -423,10 +423,16 @@ function tableFor(room, withRegs) {
 // (메신저봇R 엔 사진 보내기가 없어 아무 말도 안 한다). 같은 이름은 /등록_ 으로 못 넣는다.
 // 반응하는 방은 FIXED_MEDIA_ROOMS 에 적은 말이면 그 방들만, 안 적은 말이면 오토봇3의 모든 방.
 // 파일 이름 끝이 ".*" 이면 확장자를 가리지 않는다 — MEDIA_EXTS 순서로 폰에 있는 것을 보낸다 (시간표.jpg 든 시간표.png 든).
-// 2026-12-03 사용자: 코드에 넣은 사진은 없다 — 시간표도 빼고 조교방에서 /사진 시간표 로 넣는다 (아래 PHOTO_REG).
+// 2026-12-03 사용자: 사담방·프리미엄반 사진은 조교방에서 /사진 이름 으로 넣는다 (아래 PHOTO_REG — 시간표도 그쪽).
 // 오픈프로필 안내 사진은 감지 쪽이라 따로 있다. 꼭 코드에 둬야 할 사진만 여기에 "말": "파일이름" 으로.
 var FIXED_MEDIA_DIR = "/sdcard/Download";
-var FIXED_MEDIA = {};
+// 2026-12-03 사용자: 조교방에서만 "메뉴얼"·"매뉴얼"(앞에 / 를 붙여도) → 폰의 메뉴얼.jpg(png)·매뉴얼.jpg(png) (아래 FIXED_MEDIA_ROOMS)
+var FIXED_MEDIA = {
+    "메뉴얼": "메뉴얼.*",
+    "/메뉴얼": "메뉴얼.*",
+    "매뉴얼": "매뉴얼.*",
+    "/매뉴얼": "매뉴얼.*"
+};
 var MEDIA_EXTS = ["jpg", "png", "jpeg", "JPG", "PNG", "JPEG"];
 
 // ── 방에서 등록하는 사진 응답 (2026-12-03 사용자: 사진을 늘릴 때마다 코드를 고치기 불편하다) ──
@@ -437,7 +443,12 @@ var MEDIA_EXTS = ["jpg", "png", "jpeg", "JPG", "PNG", "JPEG"];
 var PHOTO_REG = { from: "오토워커 조교방", rooms: ["오토3", "오토3프프"], file: "사진응답.json" };
 var PHOTO_MAX = 100;            // 등록 최대 개수
 var PHOTO_SERIES_MAX = 30;      // 이름1~이름30 까지 묶는다
+
 var FIXED_MEDIA_ROOMS = {
+    "메뉴얼": [VIEW_ROOM],
+    "/메뉴얼": [VIEW_ROOM],
+    "매뉴얼": [VIEW_ROOM],
+    "/매뉴얼": [VIEW_ROOM]
 };
 var mediaLast = "";      // 마지막 사진 보내기 결과
 
