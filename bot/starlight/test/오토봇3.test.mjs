@@ -145,30 +145,31 @@ t("조교방에서 삭제", r.indexOf("지웠어요") !== -1, r);
 t("지운 뒤 무반응", say("영희", "출석", "오토3") === "" && say("영희", "출석", "오토3프프") === "");
 
 // ── 4. 고정 사진·삭제내역·감지 ──
-// 2026-12-05: 사진 응답은 시간표만 (확장업데이트 뺌), jpg·png 가리지 않음
+// 2026-12-03: 코드에 넣은 사진은 없다 — 시간표도 조교방에서 /사진 시간표 로 넣는다
 const DL = "/sdcard/Download/";
 roomMedia = [];
-t("확장업데이트 는 이제 무반응", say("철수", "확장업데이트", "오토3") === "" && roomMedia.length === 0, roomMedia);
+t("확장업데이트 는 무반응", say("철수", "확장업데이트", "오토3") === "" && roomMedia.length === 0, roomMedia);
+t("시간표 는 등록 전엔 무반응", say("철수", "시간표", "오토3") === "" && roomMedia.length === 0, roomMedia);
 sdcard = new Set([DL + "시간표.png"]);
-for (const rn of ["오토3", "오토3프프", JO]) {
+r = say("철수", "/사진 시간표", JO);
+t("/사진 시간표 → 등록", r.indexOf("사진 등록했어요") !== -1 && r.indexOf("시간표.png") !== -1, r);
+for (const rn of ["오토3", "오토3프프"]) {
     roomMedia = [];
     say("철수", "시간표", rn);
     t("시간표 → png (" + rn + ")", roomMedia.join() === rn + "|" + DL + "시간표.png", roomMedia);
 }
 roomMedia = [];
-say("철수", "/시간표", "오토3");
-t("/시간표 → png", roomMedia.join() === "오토3|" + DL + "시간표.png", roomMedia);
+say("철수", "시간표", JO);
+t("시간표 는 조교방에선 무반응", roomMedia.length === 0, roomMedia);
 sdcard = new Set([DL + "시간표.jpg"]);
 roomMedia = [];
 say("철수", "시간표", "오토3");
-t("시간표 → jpg", roomMedia.join() === "오토3|" + DL + "시간표.jpg", roomMedia);
+t("파일만 바꿔 넣어도 → jpg", roomMedia.join() === "오토3|" + DL + "시간표.jpg", roomMedia);
 sdcard = new Set();
 roomMedia = [];
 r = say("철수", "시간표", "오토3");
 t("시간표 파일 없으면 안내", r.indexOf("없어요") !== -1 && roomMedia.length === 0, r);
 t("다른 봇 방 무반응", say("철수", "시간표", "오토2") === "");
-r = say("철수", "/등록_시간표_x", JO);
-t("시간표 는 등록 거절", r.indexOf("고정 명령어") !== -1, r);
 // 있는지 알 수 없으면(폰 권한 등) jpg 부터 보내 보고 안 되면 png
 sdcardBroken = true; mediaFail = new Set([DL + "시간표.jpg"]);
 roomMedia = [];
@@ -176,6 +177,7 @@ say("철수", "시간표", "오토3");
 await flush();
 t("모르면 jpg 실패 → png", roomMedia.join() === "오토3|" + DL + "시간표.jpg,오토3|" + DL + "시간표.png", roomMedia);
 sdcardBroken = false; mediaFail = new Set();
+say("철수", "/사진삭제 시간표", JO);
 roomMedia = [];
 say("철수", "우수수강생", "오토3");
 t("우수수강생 은 오토봇3 엔 없음", roomMedia.length === 0, roomMedia);
@@ -317,7 +319,7 @@ say("철수", "/등록_안내글_hello", JO);
 r = say("철수", "/사진 안내글", JO);
 t("글로 등록된 이름은 사진 거절", r.indexOf("이미 /등록") !== -1, r);
 say("철수", "/삭제_안내글", JO);
-t("고정 트리거 이름 거절", say("철수", "/사진 시간표", JO).indexOf("고정 명령어") !== -1);
+t("고정 트리거 이름 거절", say("철수", "/사진 채널톡", JO).indexOf("고정 명령어") !== -1);
 t("/ 로 시작하는 이름 거절", say("철수", "/사진 /abc", JO).indexOf("시작할 수 없어요") !== -1);
 t("조교방 말고는 /사진 무반응", say("철수", "/사진 공지사진", "오토3") === "");
 

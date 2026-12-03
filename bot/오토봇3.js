@@ -45,7 +45,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1203-4";
+var BOT_VER = "1203-5";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -534,12 +534,10 @@ function tableFor(room, withRegs) {
 // (메신저봇R 엔 사진 보내기가 없어 아무 말도 안 한다). 같은 이름은 /등록_ 으로 못 넣는다.
 // 반응하는 방은 FIXED_MEDIA_ROOMS 에 적은 말이면 그 방들만, 안 적은 말이면 오토봇3의 모든 방.
 // 파일 이름 끝이 ".*" 이면 확장자를 가리지 않는다 — MEDIA_EXTS 순서로 폰에 있는 것을 보낸다 (시간표.jpg 든 시간표.png 든).
-// 2026-12-05 사용자: 오토봇3 사진 응답은 시간표만 (확장업데이트는 뺐다. 오픈프로필 안내 사진은 감지 쪽이라 따로 있다)
+// 2026-12-03 사용자: 코드에 넣은 사진은 없다 — 시간표도 빼고 조교방에서 /사진 시간표 로 넣는다 (아래 PHOTO_REG).
+// 오픈프로필 안내 사진은 감지 쪽이라 따로 있다. 꼭 코드에 둬야 할 사진만 여기에 "말": "파일이름" 으로.
 var FIXED_MEDIA_DIR = "/sdcard/Download";
-var FIXED_MEDIA = {
-    "시간표": "시간표.*",
-    "/시간표": "시간표.*"
-};
+var FIXED_MEDIA = {};
 var MEDIA_EXTS = ["jpg", "png", "jpeg", "JPG", "PNG", "JPEG"];
 
 // ── 방에서 등록하는 사진 응답 (2026-12-03 사용자: 사진을 늘릴 때마다 코드를 고치기 불편하다) ──
@@ -1691,7 +1689,7 @@ function response(room, msg, sender, isGroupChat, replier, who) {
             }
         }
 
-        // ⑤-3 고정 사진 응답 (시간표 → 시간표.jpg/png)
+        // ⑤-3 코드에 넣은 고정 사진 응답 (지금은 없음)
         if (handleFixedMedia(text, replier, room)) return;
         // 조교방에서 /사진 으로 넣은 사진 응답 (오토3·오토3프프)
         if (handlePhotoReg(text, replier, room)) return;
