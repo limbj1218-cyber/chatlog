@@ -45,7 +45,7 @@
  */
 export default function lunaBody(__ROOMS__, __ADMINS__, __PLAT__) {
 var scriptName = "루나봇";
-var BOT_VER = "1203-1s9";
+var BOT_VER = "1203-2s9";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["루나"];
@@ -256,6 +256,7 @@ function pickRepairWord(room) {
 // 퐁듀부적(/퐁듀부적) → FONDUE_WORDS 중 하나를 무작위로 골라 "… 라고 외쳐주세요." 를 알려준다.
 // 그 문구를 그대로(앞뒤 공백만 무시) 외치면 FONDUE_PCT(10%) 확률로 부적을 얻는다. 문구 하나로 한 번만 외칠 수 있다.
 // 외치기 시도는 한 사람 하루 FONDUE_TRIES(2)번 (날짜는 재련 횟수와 같은 기준). 부적을 가진 동안엔 더 얻지 않는다.
+// 관리자 /초기화 는 재련 횟수와 함께 시도 횟수도 0 으로 (가진 부적은 그대로).
 // 부적이 있으면 다음 재련은 100% 성공하고 부적은 사라진다 (최고 단계라 올릴 수 없으면 쓰지 않고 남긴다).
 // 파괴된 동안엔 재련 자체가 막히므로 수리부터. 하루 재련 횟수는 평소대로 1번 쓴다.
 // 데이터 파일 fondue = { 사람키: { has: true, word: 외칠 문구, date, count } }. 토마토·레몬·하늘·사건봇에는 없다.
@@ -3023,8 +3024,14 @@ function response(room, msg, sender, isGroupChat, replier, who) {
                 dailyLimit[user].count = 0;
                 dailyLimit[user].date = today;
             }
+            // 퐁듀부적 시도 횟수도 함께 (가진 부적·받아 둔 문구는 그대로) — 2026-12-03 사용자 요청
+            for (user in fondue) {
+                if (!fondue.hasOwnProperty(user) || !fondue[user]) continue;
+                fondue[user].count = 0;
+                fondue[user].date = today;
+            }
             saveData();
-            return replier.reply("모든 사람의 재련 횟수가 초기화되었습니다!");
+            return replier.reply("모든 사람의 재련 횟수와 퐁듀부적 시도 횟수가 초기화되었습니다!");
         }
 
         // ── 재련값 초기화 (관리자) ──
