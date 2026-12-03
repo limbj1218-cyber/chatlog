@@ -344,6 +344,12 @@ r = kev("onKakaoMessageDeleted", "오토3프프", { message: KM(9, "영희", "�
 t("오토3프프 삭제 → 조교방 (카톡 DB 방)", r === JO + "|🗑️ [오토3프반] 영희님이 메시지를 지웠어요\n프반에서 지움", r);
 r = kev("onKakaoMessageDeleted", JO, { message: KM(5, "조교", "조교방 말") });
 t("조교방에서 지운 건 안 알림", r === "", r);
+for (const nm of ["[조교] 후파", "나물쓰 조교", "[스태프] 철수", "개발남 노씨", "개발남노씨", "유랑"]) {
+    r = kev("onKakaoMessageDeleted", "오토3", { message: KM(31, nm, "지운 말") }) + kev("onKakaoMessageDeleted", "오토3프프", { message: KM(31, nm, "지운 말") });
+    t("조교·스태프·개발남·유랑이 지운 건 안 알림: " + nm, r === "", r);
+}
+r = kev("onKakaoMessageDeleted", "오토3프프", { message: KM(32, "영희", "다시 지움") });
+t("다른 사람은 그대로 알림", r === JO + "|🗑️ [오토3프반] 영희님이 메시지를 지웠어요\n다시 지움", r);
 botSendFail = false;
 t("입장 환영은 그 방에 그대로", kev("onKakaoMemberJoined", "오토3", { members: jl([KU(77, "새학생")]) }).indexOf("오토3|새학생님 어서오세요") === 0);
 r = kev("onKakaoMessageDeleted", "오토2", { message: KM(9, "x", "남의 방") });

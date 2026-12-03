@@ -46,7 +46,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1203-14s11";
+var BOT_VER = "1204-1s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -2152,7 +2152,7 @@ function kwDeleted(event) {
     } else {
         body = "(" + (KW_TYPE_LABEL[type] || "메시지") + ")";
     }
-    kwDelDeliver(room, "🗑️ " + name + "님이 메시지를 지웠어요\n" + body);
+    kwDelDeliver(room, "🗑️ " + name + "님이 메시지를 지웠어요\n" + body, name);
 }
 
 function kwNickText(room) {
@@ -2435,11 +2435,22 @@ function kwStatusExtraProfile(room) {
 // 오토3·오토3프프에서 지운 것을 KW_DEL_TO 방에만 알린다 (지운 방에는 아무 말도 안 한다). 조교방 자신에서 지운 건 알리지 않는다.
 // "[오토3사담방]" 처럼 지운 방 이름을 앞에 붙인다. /감지 삭제 끄기 는 지운 방에서 친다.
 var KW_DEL_TO = "오토워커 조교방";
+// 지운 사람 대화명에 이 말이 들어 있으면 알리지 않는다 — 조교·스태프·강사 (2026-12-04 사용자). 띄어쓰기는 보지 않는다
+var KW_DEL_SKIP = ["조교", "스태프", "개발남", "유랑"];
 var kwDelLast = "";        // 마지막 삭제 알림 결과 (/감지 에 보인다)
 
-function kwDelDeliver(room, text) {
+function kwDelSkip(name) {
+    var flat = String(name || "").replace(/\s+/g, "");
+    for (var i = 0; i < KW_DEL_SKIP.length; i++) {
+        if (flat.indexOf(String(KW_DEL_SKIP[i]).replace(/\s+/g, "")) !== -1) return true;
+    }
+    return false;
+}
+
+function kwDelDeliver(room, text, name) {
     var to = KW_DEL_TO;
     if (room === to) return false;     // 조교방에서 지운 건 알리지 않는다 (2026-12-03 사용자)
+    if (kwDelSkip(name)) return false; // 조교·스태프·개발남·유랑이 지운 건 알리지 않는다 (2026-12-04 사용자)
     var t = text.replace(/^🗑️ /, "🗑️ [" + roomLabel(room) + "] ");
     var ok = false;
     // ① 조교방에서 온 카톡 DB 이벤트의 방 → ② 로더의 먼저 말 걸기(봇 send·Chat.findRoom) → ③ 조교방 마지막 메시지의 방
