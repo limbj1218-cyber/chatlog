@@ -46,7 +46,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "토마토봇";
-var BOT_VER = "1203-1";
+var BOT_VER = "1204-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["토마토"];
@@ -311,6 +311,10 @@ function pickRepairWord(room) {
 var FONDUE_WORDS = ["카앙은 잘생겼다", "존경하는 카앙님", "카앙니무 아이시떼루", "저는 카앙님의 노예입니다"];
 var FONDUE_PCT = 10;
 var FONDUE_TRIES = 2;
+// 카앙부적 켜기/끄기 (2026-12-04 사용자: 토마토방에서 부적 시스템 꺼줘).
+// false 면 카앙부적·/카앙·문구 외치기에 반응하지 않고, 이미 가진 부적도 재련에 쓰이지 않는다(데이터는 그대로 남음).
+// 다시 켜려면 true 로 바꾸고 BOT_VER 를 올린 뒤 /토마토업데이트
+var FONDUE_ON = false;
 
 /** 이 방의 카앙부적 확률 (%) */
 function fondueRate(room) {
@@ -322,6 +326,7 @@ function fondueFmt(n) { return String(Math.round(n * 100) / 100); }
 
 /** 카앙부적 명령·외치기면 답장 문구, 아니면 null */
 function handleFondue(room, sender, uKey, uName, raw, today) {
+    if (!FONDUE_ON) return null;
     var t = String(raw).trim();
     // ── /카앙 20 → 확률 바꾸기 (관리자), /카앙 → 지금 확률 (누구나) ──
     if (t === "/카앙" || t.indexOf("/카앙 ") === 0 || t.indexOf("/카앙_") === 0) {
@@ -1253,6 +1258,8 @@ var MANUAL_TEXT = [
     "🤖 클로드 (관리자가 켰을 때만)",
     ".질문 — 점 하나 붙여서 물어보면 클로드가 답해요 (1~2분 걸려요)"
 ].join("\n");
+// 카앙부적을 끈 동안엔 메뉴얼에서도 뺀다
+if (!FONDUE_ON) MANUAL_TEXT = MANUAL_TEXT.replace(/🧿 카앙부적[\s\S]*?\n\n/, "");
 
 // ═══════════════ 클로드 답변 (2026-11-12) ═══════════════
 // ".질문" → 클로드가 답한다. 관리자가 ".." 치면 켜고 "..." 치면 끈다 (방별, 처음엔 꺼져 있다).
@@ -2962,7 +2969,7 @@ function response(room, msg, sender, isGroupChat, replier, who) {
             var message = uName + "님, ";
             // 카앙부적: 다음 재련 100% 성공, 쓰면 사라진다 (최고 단계면 쓰지 않는다)
             var charmUsed = false;
-            if (fondue[uKey] && fondue[uKey].has && chances[level] && chances[level][0] > 0) {
+            if (FONDUE_ON && fondue[uKey] && fondue[uKey].has && chances[level] && chances[level][0] > 0) {
                 result = "성공";
                 charmUsed = true;
                 delete fondue[uKey].has;
@@ -3062,12 +3069,14 @@ function response(room, msg, sender, isGroupChat, replier, who) {
             }
             // 카앙부적 시도 횟수도 함께 (가진 부적·받아 둔 문구는 그대로)
             for (user in fondue) {
+                if (!FONDUE_ON) break;
                 if (!fondue.hasOwnProperty(user) || !fondue[user]) continue;
                 fondue[user].count = 0;
                 fondue[user].date = today;
             }
             saveData();
-            return replier.reply("모든 사람의 재련 횟수와 카앙부적 시도 횟수가 초기화되었습니다!");
+            return replier.reply(FONDUE_ON ? "모든 사람의 재련 횟수와 카앙부적 시도 횟수가 초기화되었습니다!" :
+                "모든 사람의 재련 횟수가 초기화되었습니다!");
         }
 
         // ── 재련값 초기화 (관리자) ──
