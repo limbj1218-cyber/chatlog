@@ -7,7 +7,8 @@
  *    /리스트   → 이 방에서 반응하는 트리거 목록 (누구나)
  *               LIST_SPLIT 에 있는 방에서는 방별로 갈라서 보여준다
  *    /오토3    → 진단 (방 인식·데이터 상태·버전) — 모든 방에서 동작
- *    /삭제내역 /삭제내역1 /삭제내역2 → 보관된 대화 되짚어보기 (오토워커 조교방에서만, 누구나)
+ *    /삭제내역 → 오토3·오토3프프에서 지운 메시지 모아 보기 (오토워커 조교방에서만, 누구나 — StarLight 판 카톡 DB 감지로 모은 것)
+ *               /삭제내역 50 (개수, 최대 50) · /삭제내역 영희 (지운 사람 이름 일부)
  *    /닉변감지 → 이 방에서 대화명을 바꾼 사람 (처음 이름 → … → 지금 이름, 누구나)
  *    /요약     → 매일 대화 요약 페이지 주소 (누구나)
  *    /요약올리기 → 오늘 대화를 지금 바로 올려 페이지를 갱신 (SUMMARY_ADMINS)
@@ -45,7 +46,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1204-1";
+var BOT_VER = "1204-2";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -81,11 +82,9 @@ var LOG_NEAR_MIN = 5;                                       // 시각으로 찾�
 var LOG_FLUSH_EVERY = 100;                                  // 몇 개마다 파일로 저장할지
 
 // 조회 명령 → 어느 방의 기록을 보여줄지
-var LOG_CMDS = [
-    ["삭제내역", VIEW_ROOM],
-    ["삭제내역1", "오토3"],
-    ["삭제내역2", "오토3프프"]
-];
+// 2026-12-04 사용자: 조교방의 /삭제내역 은 "지운 메시지 모아 보기"(delListText)로 바꾸고, /삭제내역1·/삭제내역2 는 필요 없어서 뺐다.
+// 대화 기록(logMessage)은 그대로 쌓으므로 다시 보려면 여기에 ["명령", "방"] 을 넣으면 된다.
+var LOG_CMDS = [];
 
 // ── 방에서 직접 등록하는 자동응답 ──
 // 넣고 빼는 건 누구나 할 수 있다. 갈래마다 "어느 방에서 넣는지(from)" 와
@@ -1845,6 +1844,12 @@ function nickRuleText(sender) {
         "· ( ) 안에는 디하클 닉네임";
 }
 
+/** 조교방 /삭제내역 — 지운 메시지 모아 보기. 모으는 건 StarLight 판의 카톡 DB 삭제 감지(kwDelListText)다 */
+function delListText(arg) {
+    if (typeof kwDelListText === "function") return kwDelListText(arg);
+    return "🗑️ 지운 메시지는 StarLight 판(카톡 DB 플러그인)에서만 모아요.";
+}
+
 /** 봇 앱이 메시지를 받을 때마다 호출 */
 function response(room, msg, sender, isGroupChat, replier, who) {
     var text = "";
@@ -1882,6 +1887,11 @@ function response(room, msg, sender, isGroupChat, replier, who) {
 
         // ③ 기록 조회 — 지정한 방에서만, 누구나
         if (room === VIEW_ROOM) {
+            // /삭제내역 = 오토3·오토3프프에서 지운 메시지 (2026-12-04 사용자)
+            if (text === PREFIX + "삭제내역" || text.indexOf(PREFIX + "삭제내역 ") === 0) {
+                replier.reply(delListText(text.substring((PREFIX + "삭제내역").length).trim()));
+                return;
+            }
             for (var li = 0; li < LOG_CMDS.length; li++) {
                 var cmd = PREFIX + LOG_CMDS[li][0];
                 if (text === cmd) {

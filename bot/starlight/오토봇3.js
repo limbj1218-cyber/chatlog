@@ -7,7 +7,8 @@
  *    /리스트   → 이 방에서 반응하는 트리거 목록 (누구나)
  *               LIST_SPLIT 에 있는 방에서는 방별로 갈라서 보여준다
  *    /오토3    → 진단 (방 인식·데이터 상태·버전) — 모든 방에서 동작
- *    /삭제내역 /삭제내역1 /삭제내역2 → 보관된 대화 되짚어보기 (오토워커 조교방에서만, 누구나)
+ *    /삭제내역 → 오토3·오토3프프에서 지운 메시지 모아 보기 (오토워커 조교방에서만, 누구나 — StarLight 판 카톡 DB 감지로 모은 것)
+ *               /삭제내역 50 (개수, 최대 50) · /삭제내역 영희 (지운 사람 이름 일부)
  *    /닉변감지 → 이 방에서 대화명을 바꾼 사람 (처음 이름 → … → 지금 이름, 누구나)
  *    /요약     → 매일 대화 요약 페이지 주소 (누구나)
  *    /요약올리기 → 오늘 대화를 지금 바로 올려 페이지를 갱신 (SUMMARY_ADMINS)
@@ -46,7 +47,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1204-1s11";
+var BOT_VER = "1204-2s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -82,11 +83,9 @@ var LOG_NEAR_MIN = 5;                                       // 시각으로 찾�
 var LOG_FLUSH_EVERY = 100;                                  // 몇 개마다 파일로 저장할지
 
 // 조회 명령 → 어느 방의 기록을 보여줄지
-var LOG_CMDS = [
-    ["삭제내역", VIEW_ROOM],
-    ["삭제내역1", "오토3"],
-    ["삭제내역2", "오토3프프"]
-];
+// 2026-12-04 사용자: 조교방의 /삭제내역 은 "지운 메시지 모아 보기"(delListText)로 바꾸고, /삭제내역1·/삭제내역2 는 필요 없어서 뺐다.
+// 대화 기록(logMessage)은 그대로 쌓으므로 다시 보려면 여기에 ["명령", "방"] 을 넣으면 된다.
+var LOG_CMDS = [];
 
 // ── 방에서 직접 등록하는 자동응답 ──
 // 넣고 빼는 건 누구나 할 수 있다. 갈래마다 "어느 방에서 넣는지(from)" 와
@@ -1712,6 +1711,12 @@ function nickRuleText(sender) {
         "· ( ) 안에는 디하클 닉네임";
 }
 
+/** 조교방 /삭제내역 — 지운 메시지 모아 보기. 모으는 건 StarLight 판의 카톡 DB 삭제 감지(kwDelListText)다 */
+function delListText(arg) {
+    if (typeof kwDelListText === "function") return kwDelListText(arg);
+    return "🗑️ 지운 메시지는 StarLight 판(카톡 DB 플러그인)에서만 모아요.";
+}
+
 /** 봇 앱이 메시지를 받을 때마다 호출 */
 function response(room, msg, sender, isGroupChat, replier, who) {
     var text = "";
@@ -1749,6 +1754,11 @@ function response(room, msg, sender, isGroupChat, replier, who) {
 
         // ③ 기록 조회 — 지정한 방에서만, 누구나
         if (room === VIEW_ROOM) {
+            // /삭제내역 = 오토3·오토3프프에서 지운 메시지 (2026-12-04 사용자)
+            if (text === PREFIX + "삭제내역" || text.indexOf(PREFIX + "삭제내역 ") === 0) {
+                replier.reply(delListText(text.substring((PREFIX + "삭제내역").length).trim()));
+                return;
+            }
             for (var li = 0; li < LOG_CMDS.length; li++) {
                 var cmd = PREFIX + LOG_CMDS[li][0];
                 if (text === cmd) {
@@ -2152,7 +2162,7 @@ function kwDeleted(event) {
     } else {
         body = "(" + (KW_TYPE_LABEL[type] || "메시지") + ")";
     }
-    kwDelDeliver(room, "🗑️ " + name + "님이 메시지를 지웠어요\n" + body, name);
+    kwDelDeliver(room, "🗑️ " + name + "님이 메시지를 지웠어요\n" + body, name, body);
 }
 
 function kwNickText(room) {
@@ -2438,6 +2448,10 @@ var KW_DEL_TO = "오토워커 조교방";
 // 지운 사람 대화명에 이 말이 들어 있으면 알리지 않는다 — 조교·스태프·강사 (2026-12-04 사용자). 띄어쓰기는 보지 않는다
 var KW_DEL_SKIP = ["조교", "스태프", "개발남", "유랑"];
 var kwDelLast = "";        // 마지막 삭제 알림 결과 (/감지 에 보인다)
+// 알린 삭제는 감지 기록 파일의 dels 에 모아 두고 조교방 /삭제내역 으로 본다 (2026-12-04 사용자)
+var KW_DEL_KEEP = 300;     // 모아 둘 최대 개수 (넘으면 오래된 것부터 버림)
+var KW_DEL_SHOW = 20;      // /삭제내역 에 보여 줄 개수 (/삭제내역 50 처럼 늘릴 수 있음)
+var KW_DEL_SHOW_MAX = 50;
 
 function kwDelSkip(name) {
     var flat = String(name || "").replace(/\s+/g, "");
@@ -2447,10 +2461,18 @@ function kwDelSkip(name) {
     return false;
 }
 
-function kwDelDeliver(room, text, name) {
+function kwDelDeliver(room, text, name, body) {
     var to = KW_DEL_TO;
     if (room === to) return false;     // 조교방에서 지운 건 알리지 않는다 (2026-12-03 사용자)
     if (kwDelSkip(name)) return false; // 조교·스태프·개발남·유랑이 지운 건 알리지 않는다 (2026-12-04 사용자)
+    // /삭제내역 용으로 모아 둔다 — 보내기가 실패해도 남는다
+    try {
+        var st = kwLoad();
+        if (!st.dels || !st.dels.length) st.dels = [];
+        st.dels.push({ at: new Date().getTime(), room: room, name: String(name || ""), body: String(body || "") });
+        if (st.dels.length > KW_DEL_KEEP) st.dels.splice(0, st.dels.length - KW_DEL_KEEP);
+        kwSave();
+    } catch (e) {}
     var t = text.replace(/^🗑️ /, "🗑️ [" + roomLabel(room) + "] ");
     var ok = false;
     // ① 조교방에서 온 카톡 DB 이벤트의 방 → ② 로더의 먼저 말 걸기(봇 send·Chat.findRoom) → ③ 조교방 마지막 메시지의 방
@@ -2462,6 +2484,33 @@ function kwDelDeliver(room, text, name) {
         " [" + roomLabel(room) + "] " + (ok ? "보냄 ✅" : "못 보냄 ❌");
     if (!ok) kwLastErr = "삭제 알림을 " + to + " 에 못 보냈어요 (그 방에서 한 번 말이 오가면 보낼 길이 생겨요)";
     return ok;
+}
+
+/** 조교방 /삭제내역 [개수|이름] — 모아 둔 지운 메시지, 최근 것부터 */
+function kwDelListText(arg) {
+    var all = kwLoad().dels || [];
+    arg = String(arg || "").trim();
+    var n = KW_DEL_SHOW, who = "";
+    if (/^\d+$/.test(arg)) n = Math.max(1, Math.min(KW_DEL_SHOW_MAX, Number(arg)));
+    else if (arg) who = arg.replace(/\s+/g, "");
+    var picked = [];
+    for (var i = all.length - 1; i >= 0 && picked.length < n; i--) {
+        var d = all[i];
+        if (who && String(d.name || "").replace(/\s+/g, "").indexOf(who) === -1) continue;
+        picked.push(d);
+    }
+    if (!picked.length) {
+        return who ? "🗑️ 「" + arg + "」 님이 지운 메시지가 없어요." :
+            "🗑️ 아직 지운 메시지가 없어요.\n(봇이 켜진 동안 " + roomLabels(["오토3", "오토3프프"]) + " 에서 지운 것부터 모아요)";
+    }
+    var lines = [];
+    for (var j = 0; j < picked.length; j++) {
+        var p = picked[j], k = new Date(Number(p.at) + 9 * 3600000);
+        lines.push((k.getUTCMonth() + 1) + "/" + k.getUTCDate() + " " + k.getUTCHours() + ":" + kstPad(k.getUTCMinutes()) +
+            " [" + roomLabel(p.room) + "] " + (p.name || "누군가") + "\n └ " + String(p.body || "").replace(/\n/g, "\n    "));
+    }
+    return "🗑️ 지운 메시지" + (who ? " · " + arg : "") + " (최근 " + picked.length + "개" +
+        (who ? "" : " · 모두 " + all.length + "개") + ")\n━━━━━━━━━━\n" + lines.join("\n\n");
 }
 
 // 로더가 준 방 목록 (비어 있으면 본체 기본값)
