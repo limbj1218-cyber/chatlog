@@ -47,7 +47,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1205-1s11";
+var BOT_VER = "1205-2s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -156,7 +156,7 @@ var SUMMARY_TICK_SEC = 30;                     // 시계가 몇 초마다 도는
 var NICK_RULE_ROOMS = ["오토3", "오토3프프"];   // 안내할 방
 // 대화명에 이 말이 들어 있으면 안내하지 않는다 (조교·강사·스태프 — 2026-12-03 사용자: 유랑·개발남 노씨·스태프·오픈채팅봇)
 // 띄어쓰기는 보지 않는다 ("개발남 노씨"·"개발남노씨" 둘 다 빠진다)
-var NICK_RULE_SKIP = ["[조교]", "유랑", "개발남 노씨", "스태프", "오픈채팅봇"];
+var NICK_RULE_SKIP = ["[조교]", "유랑", "개발남 노씨", "스태프", "오픈채팅봇", "마케터제이"];   // 마케터제이 = 주원(마케터제이), 2026-12-05 사용자
 var NICK_RULE_EXAMPLE = "임@진(후파)";
 // 이름@이름(닉네임) — @·괄호는 전각(＠（）)도, 괄호 앞 띄어쓰기도 받는다
 var NICK_RULE_RE = /^[^\s@＠()（）]+[@＠][^\s@＠()（）]*\s*[(（]\s*[^()（）]*[^\s()（）][^()（）]*[)）]$/;
@@ -2384,9 +2384,11 @@ function kwTypeText(t) { return t === null ? "모름" : String(t); }
 
 function kwProfileNotice(kroom, room, member) {
     var id = kwStr(member.id), name = kwStr(member.name) || "새 멤버";
+    if (kwProfileSkip(name)) { kwJoinNote(room, name, "제외된 이름 → 안내 안 함"); return; }
     var t = kwProfileType(member);
     var seen = ["들어올 때 " + kwTypeText(t)];
     function notify(who) {
+        if (kwProfileSkip(who)) { kwJoinNote(room, who, seen.join(" · ") + " → 제외된 이름이라 안내 안 함"); return; }
         kwJoinNote(room, who, seen.join(" · ") + " → 안내함");
         kwSend(kroom, room, who + KW_PROFILE_TEXT);
         kwSendPhoto(kroom, room);
@@ -2464,12 +2466,25 @@ function kwStatusExtraProfile(room) {
         "마지막 입장: " + (kwJoinLog[room] || "봇이 켜진 뒤 아직 없음");
 }
 
+// ═══════════════ 오픈프로필 안내에서 뺄 사람 (오토봇3, 2026-12-05) ═══════════════
+// 대화명에 이 말이 들어 있으면 오픈프로필로 들어와도 안내하지 않는다. 띄어쓰기는 보지 않는다
+// 닉네임 양식 안내에서 빼는 사람과 같다 (2026-12-05 사용자) — 본체의 NICK_RULE_SKIP 하나만 고치면 둘 다 바뀐다
+var KW_PROFILE_SKIP = NICK_RULE_SKIP;
+function kwProfileSkip(name) {
+    var flat = String(name || "").replace(/\s+/g, "");
+    for (var i = 0; i < KW_PROFILE_SKIP.length; i++) {
+        if (flat.indexOf(String(KW_PROFILE_SKIP[i]).replace(/\s+/g, "")) !== -1) return true;
+    }
+    return false;
+}
+
 // ═══════════════ 삭제 감지 알림은 조교방으로만 (오토봇3, 2026-12-03) ═══════════════
 // 오토3·오토3프프에서 지운 것을 KW_DEL_TO 방에만 알린다 (지운 방에는 아무 말도 안 한다). 조교방 자신에서 지운 건 알리지 않는다.
 // "[오토3사담방]" 처럼 지운 방 이름을 앞에 붙인다. /감지 삭제 끄기 는 지운 방에서 친다.
 var KW_DEL_TO = "오토워커 조교방";
 // 지운 사람 대화명에 이 말이 들어 있으면 알리지 않는다 — 조교·스태프·강사 (2026-12-04 사용자). 띄어쓰기는 보지 않는다
-var KW_DEL_SKIP = ["조교", "스태프", "개발남", "유랑"];
+// 닉네임 양식 안내에서 빼는 사람(NICK_RULE_SKIP)도 함께 뺀다 (2026-12-05 사용자 — 오픈채팅봇·마케터제이 등)
+var KW_DEL_SKIP = ["조교", "스태프", "개발남", "유랑"].concat(NICK_RULE_SKIP);
 var kwDelLast = "";        // 마지막 삭제 알림 결과 (/감지 에 보인다)
 // 알린 삭제는 감지 기록 파일의 dels 에 모아 두고 조교방 /삭제내역 으로 본다 (2026-12-04 사용자)
 var KW_DEL_KEEP = 300;     // 모아 둘 최대 개수 (넘으면 오래된 것부터 버림)

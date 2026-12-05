@@ -347,7 +347,7 @@ r = kev("onKakaoMessageDeleted", "오토3프프", { message: KM(9, "영희", "�
 t("오토3프프 삭제 → 조교방 (카톡 DB 방)", r === JO + "|🗑️ [오토3프반] 영희님이 메시지를 지웠어요\n프반에서 지움", r);
 r = kev("onKakaoMessageDeleted", JO, { message: KM(5, "조교", "조교방 말") });
 t("조교방에서 지운 건 안 알림", r === "", r);
-for (const nm of ["[조교] 후파", "나물쓰 조교", "[스태프] 철수", "개발남 노씨", "개발남노씨", "유랑"]) {
+for (const nm of ["[조교] 후파", "나물쓰 조교", "[스태프] 철수", "개발남 노씨", "개발남노씨", "유랑", "오픈채팅봇", "주원(마케터제이)", "주원 (마케터 제이)"]) {
     r = kev("onKakaoMessageDeleted", "오토3", { message: KM(31, nm, "지운 말") }) + kev("onKakaoMessageDeleted", "오토3프프", { message: KM(31, nm, "지운 말") });
     t("조교·스태프·개발남·유랑이 지운 건 안 알림: " + nm, r === "", r);
 }
@@ -355,6 +355,16 @@ r = kev("onKakaoMessageDeleted", "오토3프프", { message: KM(32, "영희", "�
 t("다른 사람은 그대로 알림", r === JO + "|🗑️ [오토3프반] 영희님이 메시지를 지웠어요\n다시 지움", r);
 botSendFail = false;
 t("입장 환영은 그 방에 그대로", kev("onKakaoMemberJoined", "오토3", { members: jl([KU(77, "새학생")]) }).indexOf("오토3|새학생님 어서오세요") === 0);
+// 오픈프로필 안내 — 닉네임 양식 안내에서 빼는 사람과 같은 사람은 제외 (2026-12-05)
+roomMedia = [];
+r = kev("onKakaoMemberJoined", "오토3", { members: jl([Object.assign(KU(78, "오픈학생"), { profileType: 16 })]) });
+t("오픈프로필 → 안내", r.indexOf("오픈학생님, 오픈프로필로 들어오셨어요") !== -1, r);
+t("오픈프로필 → 안내 사진도", roomMedia.length === 1, roomMedia);
+for (const nm of ["주원(마케터제이)", "주원 (마케터 제이)", "[조교] 후파", "유랑", "개발남 노씨", "[스태프] 철수", "오픈채팅봇"]) {
+    r = kev("onKakaoMemberJoined", "오토3프프", { members: jl([Object.assign(KU(79, nm), { profileType: 16 })]) });
+    t("오픈프로필이어도 닉네임 제외 사람은 안내 안 함: " + nm, r.indexOf("오픈프로필로 들어오셨어요") === -1 && roomMedia.length === 1, r);
+}
+roomMedia = [];   // 오픈학생 안내 사진은 여기까지
 r = kev("onKakaoMessageDeleted", "오토2", { message: KM(9, "x", "남의 방") });
 t("다른 봇 방 삭제는 무시", r === "", r);
 say("후파", "/감지 삭제 끄기", "오토3");
@@ -495,7 +505,7 @@ for (const nm of ["임병진", "임@진", "임진(후파)", "@진(후파)", "임
     t("양식 아님 → 안내: " + nm, sayAll(nm, "안녕", "오토3").indexOf(NICK_MARK) !== -1, sent);
 }
 t("[조교] 는 안내 안 함", sayAll("[조교] 후파", "안녕", "오토3") === "" && sayAll("나물쓰[조교]", "안녕", "오토3프프") === "");
-for (const nm of ["유랑", "개발남 노씨", "개발남노씨", "개발남  노씨", "[스태프] 철수", "스태프영희", "오토워커 스태프", "[조 교] 후파", "오픈채팅봇"]) {
+for (const nm of ["유랑", "개발남 노씨", "개발남노씨", "개발남  노씨", "[스태프] 철수", "스태프영희", "오토워커 스태프", "[조 교] 후파", "오픈채팅봇", "주원(마케터제이)", "주원 (마케터 제이)"]) {
     t("빼 주는 사람: " + nm, sayAll(nm, "안녕", "오토3") === "" && sayAll(nm, "안녕", "오토3프프") === "", sent);
 }
 t("조교방에선 안내 안 함", sayAll("철수", "안녕", JO) === "");

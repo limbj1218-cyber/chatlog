@@ -225,6 +225,26 @@ KW = KW.replace('__KW_FILE__', KW_FILE)
 # 오토봇만: 오픈프로필로 들어온 사람에게 기본 프로필로 바꿔 달라는 안내 + 폰에 저장된 사진
 KW += '\n' + io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kakaodb_auto_profile.js'), encoding='utf-8').read()
 if NAME == '오토봇3':
+    # 오픈프로필 안내에서 뺄 사람 = 닉네임 양식 안내에서 빼는 사람(NICK_RULE_SKIP)과 같다 (2026-12-05 사용자) — 대화명에 들어 있으면, 띄어쓰기는 보지 않는다
+    P1 = '    var id = kwStr(member.id), name = kwStr(member.name) || "새 멤버";\n'
+    assert KW.count(P1) == 1, 'kwProfileNotice 첫 줄'
+    KW = KW.replace(P1, P1 + '    if (kwProfileSkip(name)) { kwJoinNote(room, name, "제외된 이름 → 안내 안 함"); return; }\n')
+    P2 = '    function notify(who) {\n'
+    assert KW.count(P2) == 1, 'notify'
+    KW = KW.replace(P2, P2 + '        if (kwProfileSkip(who)) { kwJoinNote(room, who, seen.join(" · ") + " → 제외된 이름이라 안내 안 함"); return; }\n')
+    KW += r'''
+// ═══════════════ 오픈프로필 안내에서 뺄 사람 (오토봇3, 2026-12-05) ═══════════════
+// 대화명에 이 말이 들어 있으면 오픈프로필로 들어와도 안내하지 않는다. 띄어쓰기는 보지 않는다
+// 닉네임 양식 안내에서 빼는 사람과 같다 (2026-12-05 사용자) — 본체의 NICK_RULE_SKIP 하나만 고치면 둘 다 바뀐다
+var KW_PROFILE_SKIP = NICK_RULE_SKIP;
+function kwProfileSkip(name) {
+    var flat = String(name || "").replace(/\s+/g, "");
+    for (var i = 0; i < KW_PROFILE_SKIP.length; i++) {
+        if (flat.indexOf(String(KW_PROFILE_SKIP[i]).replace(/\s+/g, "")) !== -1) return true;
+    }
+    return false;
+}
+'''
     # 삭제 감지 알림은 일어난 방이 아니라 오토워커 조교방으로만 보낸다 (2026-12-03 사용자) — 어느 방에서 지웠는지 앞에 붙인다
     A = '    kwSend(event.room, room, "🗑️ " + name + "님이 메시지를 지웠어요\\n" + body);\n'
     assert KW.count(A) == 1, 'kwDeleted 보내기 줄'
@@ -235,7 +255,8 @@ if NAME == '오토봇3':
 // "[오토3사담방]" 처럼 지운 방 이름을 앞에 붙인다. /감지 삭제 끄기 는 지운 방에서 친다.
 var KW_DEL_TO = "오토워커 조교방";
 // 지운 사람 대화명에 이 말이 들어 있으면 알리지 않는다 — 조교·스태프·강사 (2026-12-04 사용자). 띄어쓰기는 보지 않는다
-var KW_DEL_SKIP = ["조교", "스태프", "개발남", "유랑"];
+// 닉네임 양식 안내에서 빼는 사람(NICK_RULE_SKIP)도 함께 뺀다 (2026-12-05 사용자 — 오픈채팅봇·마케터제이 등)
+var KW_DEL_SKIP = ["조교", "스태프", "개발남", "유랑"].concat(NICK_RULE_SKIP);
 var kwDelLast = "";        // 마지막 삭제 알림 결과 (/감지 에 보인다)
 // 알린 삭제는 감지 기록 파일의 dels 에 모아 두고 조교방 /삭제내역 으로 본다 (2026-12-04 사용자)
 var KW_DEL_KEEP = 300;     // 모아 둘 최대 개수 (넘으면 오래된 것부터 버림)
