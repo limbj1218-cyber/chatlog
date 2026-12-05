@@ -47,7 +47,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1204-2s11";
+var BOT_VER = "1205-1s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -132,6 +132,8 @@ function roomLabels(rooms) {
 // 그 시각에 방에 "대화 요약이 업데이트됐어요 + 주소" 를 알린다 (2026-12-03 사용자: 아침 9시·오후 3시, 그 시간까지 정리된 걸로).
 // 메시지가 와서 올리는 일은 없다 — /요약 은 주소만 보여 준다 (사용자). 관리자의 /요약올리기 만 바로 올린다.
 var SUMMARY_ROOMS = ["오토3"];                  // 요약할 방
+// 대화명에 이 말이 들어 있는 사람의 말은 요약에 넣지 않는다 (2026-12-05 사용자: 오픈채팅봇이 한 말은 반영하지 마). 띄어쓰기는 보지 않는다
+var SUMMARY_SKIP_SENDERS = ["오픈채팅봇"];
 var SUMMARY_ADMINS = ["후파", "임병진"];         // /요약올리기·/오토3토큰 (대화명에 들어 있으면)
 var SUMMARY_REPO = "limbj1218-cyber/chatlog";
 var SUMMARY_BRANCH = "main";
@@ -1246,10 +1248,31 @@ function sumRoll(room, now) {
     return day;
 }
 
+/** 요약에서 뺄 사람인가 (SUMMARY_SKIP_SENDERS) */
+function sumSkipSender(sender) {
+    var flat = String(sender || "").replace(/\s+/g, "");
+    for (var i = 0; i < SUMMARY_SKIP_SENDERS.length; i++) {
+        if (flat.indexOf(String(SUMMARY_SKIP_SENDERS[i]).replace(/\s+/g, "")) !== -1) return true;
+    }
+    return false;
+}
+
+/** 올릴 글 — 요약에서 뺄 사람의 줄은 여기서도 거른다 (이 기능 전에 모아 둔 줄) */
+function sumText(lines) {
+    var out = [];
+    for (var i = 0; i < lines.length; i++) {
+        var m = /^\[([^\]]*)\] \[/.exec(String(lines[i]));
+        if (m && sumSkipSender(m[1])) continue;
+        out.push(lines[i]);
+    }
+    return out.join("\n") + "\n";
+}
+
 /** 메시지 하나를 그날 기록에 더한다 (올리기는 시계가 정해진 때에만 한다 — 메시지로는 안 올린다) */
 function sumNote(room, sender, msg, replier) {
     if (SUMMARY_ROOMS.indexOf(room) === -1) return;
     if (replier) sumReplier[room] = replier;
+    if (sumSkipSender(sender)) return;
     var now = new Date().getTime();
     var day = sumRoll(room, now);
     var text = String(msg);
@@ -1281,7 +1304,7 @@ function sumPutDay(p, tok, done) {
     var key = p.room + "|" + p.date;
     sumBusy[key] = true;
     var path = sumChatPath(p.room, p.date);
-    ghPutFile(path, p.lines.join("\n") + "\n", "요약: " + p.room + " " + p.date, tok,
+    ghPutFile(path, sumText(p.lines), "요약: " + p.room + " " + p.date, tok,
         function (ok, code, note) {
             sumBusy[key] = false;
             var all = sumLoad();
