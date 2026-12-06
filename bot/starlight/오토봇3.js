@@ -13,6 +13,8 @@
  *    /요약     → 매일 대화 요약 페이지 주소 (누구나)
  *    /요약올리기 → 오늘 대화를 지금 바로 올려 페이지를 갱신 (SUMMARY_ADMINS)
  *    /오토3토큰 <깃헙 토큰> → 요약을 올릴 때 쓰는 토큰을 폰에 저장 (SUMMARY_ADMINS, 그냥 /오토3토큰 은 상태)
+ *               카페 새 글 알림도 이 토큰을 쓴다 (2026-12-06)
+ *    /카페     → 카페 새 글 알림 상태 (오토워커 조교방에서만, 누구나) — 새 글은 CAFE.rooms(오토3·오토3프프·조교방)에 저절로 알린다
  *
  *    [오토워커 조교방]  /등록_명령어_할말 → 오토3·오토3프프에서 반응
  *                      /프반_명령어_할말 → 오토3프프에서만 반응
@@ -47,7 +49,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1206-2s11";
+var BOT_VER = "1206-3s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -259,6 +261,23 @@ function ghExists(path, token, done) {
             r = g.status === 200 ? true : (g.status === 404 ? false : null);
         } catch (e) { r = null; }
         try { done(r); } catch (e) {}
+    })();
+}
+
+/** 깃헙 API 요청 하나 → done(code, body) (fetch 를 기다리지 않고 돌려 둔다) */
+function ghReq(method, url, token, bodyStr, accept, done) {
+    (async function () {
+        var code = 0, body = "";
+        try {
+            var f = PLAT.fetch || fetch;
+            var hd = { "Authorization": "Bearer " + token, "Accept": accept || "application/vnd.github+json", "User-Agent": "autobot3" };
+            var o = { method: method, headers: hd };
+            if (bodyStr) { o.body = bodyStr; hd["Content-Type"] = "application/json; charset=utf-8"; }
+            var r = await f(url, o);
+            code = r.status;
+            body = String(await r.text());
+        } catch (e) { body = String(e); }
+        try { done(code, body); } catch (e) {}
     })();
 }
 
@@ -1603,6 +1622,174 @@ function sumCommand(room, text, sender, replier) {
     return false;
 }
 
+// ═══════════════ 카페 새 글 알림 (2026-12-06) ═══════════════
+// 사용자: 오토봇3 에서 새 글 감지 — 새 카페(31826646) 에 글이 올라오면 오토3·오토3프프·오토워커 조교방 에 알린다 (오토2 쪽 카페봇 알림은 끈다).
+// 폰에서 네이버를 직접 부르면 로그인이 거부되므로 카페봇과 같은 길을 쓴다:
+//   .github/workflows/cafe-watch.yml(네이버 쿠키는 저장소 시크릿) → 비공개 cafe-watch 저장소 latest.json → 이 봇이 토큰으로 읽는다.
+// 예약 실행은 몇 시간씩 건너뛰므로 CAFE.checkMin 마다 봇이 워크플로우를 깨우고 CAFE_READ_SEC 뒤에 읽는다.
+// 처음(또는 CAFE.clubId 를 바꾼 뒤)엔 알리지 않고 기준 글번호만 잡는다 — 밀린 글 도배 방지.
+// 보내기가 실패하면 기준을 올리지 않아 다음 확인 때 다시 보낸다. 네트워크는 전부 백그라운드(ghReq), 시계는 요약 시계를 같이 쓴다.
+// 토큰은 요약 토큰(/오토3토큰)을 같이 쓴다 — 권한: chatlog Contents 읽기/쓰기 + Actions 읽기/쓰기, cafe-watch Contents 읽기
+var CAFE = {
+    on: true,                       // false 면 새 글 알림 전체 정지
+    clubId: "31826646",             // 감시할 카페 번호 — cafe-watch.yml 의 CLUBID 와 같아야 한다
+    rooms: ["오토3", "오토3프프", "오토워커 조교방"],    // 알릴 방 (조교방은 2026-12-06 사용자 추가)
+    checkMin: 3,                    // 몇 분마다 확인할지
+    maxNotify: 5,                   // 한 번에 보여줄 글 수 (넘으면 "외 N건")
+    menuIds: []                     // 특정 게시판만 알리려면 menuId (빈 배열 = 전체)
+};
+var CAFE_READ_SEC = 40;             // 깨운 뒤 몇 초 뒤에 읽을지 (워크플로우가 도는 시간)
+var CAFE_FEED_URL = "https://api.github.com/repos/limbj1218-cyber/cafe-watch/contents/latest.json";
+var CAFE_KICK_URL = "https://api.github.com/repos/" + SUMMARY_REPO + "/actions/workflows/cafe-watch.yml/dispatches";
+var CAFE_STATE_FILE = "카페상태.json";   // { clubId, lastId } (폰 파일)
+var CAFE_CMD_ROOMS = ["오토워커 조교방"];   // /카페(상태)를 받는 방 — 2026-12-06 사용자: 조교방에서만
+
+var cafeSt = null;
+var cafeKickAt = 0, cafeKickCode = 0, cafeReadDue = 0, cafeBusy = false, cafeBusyAt = 0;
+var cafeOkAt = 0, cafeErr = null, cafeSentN = 0, cafeName = "", cafeLast = null;
+var cafeReplier = {};               // 알릴 방 → 마지막으로 메시지가 온 replier (먼저 말 걸기가 안 될 때 예비)
+
+function cafeLoad() {
+    if (cafeSt) return cafeSt;
+    var p = sumPath(CAFE_STATE_FILE), t = p ? fileRead(p) : null;
+    try { cafeSt = t ? JSON.parse(t) : null; } catch (e) { cafeSt = null; }
+    if (!cafeSt || typeof cafeSt !== "object") cafeSt = { clubId: "", lastId: 0 };
+    return cafeSt;
+}
+
+function cafeSave() {
+    var p = sumPath(CAFE_STATE_FILE);
+    if (p) { try { fileWrite(p, JSON.stringify(cafeSt)); } catch (e) {} }
+}
+
+function cafeArticleUrl(id) {
+    return "https://cafe.naver.com/f-e/cafes/" + CAFE.clubId + "/articles/" + id;
+}
+
+function cafeWanted(a, lastId) {
+    if (!a || !a.id || Number(a.id) <= lastId) return false;
+    if (CAFE.menuIds.length > 0 && CAFE.menuIds.indexOf(Number(a.menuId)) === -1) return false;
+    return true;
+}
+
+function cafeMessage(list) {
+    var head = "📢 " + (cafeName ? cafeName + " " : "") + "카페 새글";
+    if (list.length === 1) {
+        var a = list[0];
+        return head + "\n\n[" + String(a.menu || "") + "] " + String(a.subject) +
+            "\n✍️ " + String(a.writer || "") + "\n" + cafeArticleUrl(a.id);
+    }
+    var shown = list.slice(0, CAFE.maxNotify);
+    var out = head + " " + list.length + "건\n";
+    for (var i = 0; i < shown.length; i++) {
+        out += "\n[" + String(shown[i].menu || "") + "] " + String(shown[i].subject) + "\n" + cafeArticleUrl(shown[i].id) + "\n";
+    }
+    if (list.length > shown.length) out += "\n… 외 " + (list.length - shown.length) + "건";
+    return out;
+}
+
+function cafeSay(room, text) {
+    if (platSend(room, text)) return true;
+    try { var rp = cafeReplier[room]; if (rp) { rp.reply(String(text)); return true; } } catch (e) {}
+    return false;
+}
+
+function cafeHttpErr(what, code) {
+    if (code === 401) return what + " — 토큰이 만료됐거나 틀렸어요 (/오토3토큰)";
+    if (code === 403 || code === 404) return what + " — 토큰에 권한이 없어요 (HTTP " + code + ", cafe-watch 읽기·chatlog Actions 쓰기)";
+    return what + " (HTTP " + code + ")";
+}
+
+/** 받은 목록으로 새 글을 알린다 */
+function cafeGot(code, body) {
+    if (code !== 200) { cafeErr = cafeHttpErr("목록을 못 읽었어요", code); return; }
+    var j = JSON.parse(String(body));
+    if (!j || !j.articles) { cafeErr = "받은 목록이 올바르지 않아요"; return; }
+    if (String(j.clubId) !== String(CAFE.clubId)) {
+        cafeErr = "아직 다른 카페 목록이에요 — 감시가 새 카페(" + CAFE.clubId + ")를 읽을 때까지 기다리는 중";
+        return;
+    }
+    cafeName = String(j.cafeName || "");
+    cafeOkAt = new Date().getTime();
+    cafeErr = null;
+    var st = cafeLoad(), list = j.articles, maxId = 0, fresh = [], i;
+    for (i = 0; i < list.length; i++) if (Number(list[i].id) > maxId) maxId = Number(list[i].id);
+    if (st.clubId !== String(CAFE.clubId)) {      // 처음이거나 카페를 바꿈 — 기준만 잡는다
+        st.clubId = String(CAFE.clubId);
+        st.lastId = maxId;
+        cafeSave();
+        return;
+    }
+    for (i = 0; i < list.length; i++) if (cafeWanted(list[i], Number(st.lastId) || 0)) fresh.push(list[i]);
+    if (!fresh.length) {
+        if (maxId > (Number(st.lastId) || 0)) { st.lastId = maxId; cafeSave(); }
+        return;
+    }
+    fresh.sort(function (x, y) { return Number(x.id) - Number(y.id); });
+    var text = cafeMessage(fresh), ok = 0;
+    for (i = 0; i < CAFE.rooms.length; i++) if (cafeSay(CAFE.rooms[i], text)) ok++;
+    cafeLast = { at: new Date().getTime(), n: fresh.length, ok: ok > 0 };
+    if (!ok) { cafeErr = "새 글 알림을 못 보냈어요 — 다음 확인 때 다시 (그 방에서 한 번 말이 오가면 보낼 길이 생겨요)"; return; }
+    st.lastId = maxId;
+    cafeSave();
+    cafeSentN += fresh.length;
+}
+
+/** 시계가 부른다 — checkMin 마다 감시를 깨우고, CAFE_READ_SEC 뒤에 목록을 읽는다 */
+function cafeTick(now) {
+    if (!CAFE.on || CAFE.rooms.length === 0) return;
+    var tok = sumToken();
+    if (!tok) { cafeErr = "토큰이 없어요 (/오토3토큰)"; return; }
+    if (cafeBusy && now - cafeBusyAt > 2 * 60000) cafeBusy = false;      // 답이 안 온 채 묶이지 않게
+    if (cafeReadDue && now >= cafeReadDue && !cafeBusy) {
+        cafeReadDue = 0;
+        cafeBusy = true;
+        cafeBusyAt = now;
+        ghReq("GET", CAFE_FEED_URL + "?t=" + now, tok, null, "application/vnd.github.raw", function (code, body) {
+            try { cafeGot(code, body); } catch (e) { cafeErr = "목록: " + e; }
+            cafeBusy = false;
+        });
+        return;
+    }
+    if (now - cafeKickAt >= CAFE.checkMin * 60000) {
+        cafeKickAt = now;
+        cafeReadDue = now + CAFE_READ_SEC * 1000;
+        ghReq("POST", CAFE_KICK_URL, tok, '{"ref":"' + SUMMARY_BRANCH + '"}', null, function (code, body) {
+            cafeKickCode = code;
+            if (code !== 204) cafeErr = cafeHttpErr("새 글 확인을 못 깨웠어요", code);
+        });
+    }
+}
+
+function cafeAgo(ms) {
+    if (!ms) return "아직 없음";
+    var m = Math.round((new Date().getTime() - ms) / 60000);
+    return m < 1 ? "방금" : m + "분 전";
+}
+
+/** /카페 — CAFE_CMD_ROOMS 에서만, 누구나 */
+function cafeStatusText() {
+    var names = [];
+    for (var i = 0; i < CAFE.rooms.length; i++) names.push(roomLabel(CAFE.rooms[i]));
+    return "📰 카페 새글 알림" + (cafeName ? " (" + cafeName + ")" : "") + "\n" +
+        "상태: " + (CAFE.on ? "켜짐 ✅" : "꺼짐 ⏸️") + " · " + CAFE.checkMin + "분마다\n" +
+        "알릴 방: " + names.join(" · ") + "\n" +
+        "카페: https://cafe.naver.com/f-e/cafes/" + CAFE.clubId + "\n" +
+        "마지막 확인: " + cafeAgo(cafeOkAt) +
+        (cafeLast ? "\n마지막 알림: " + kstShort(cafeLast.at) + " " + cafeLast.n + "건 " + (cafeLast.ok ? "✅" : "❌") : "") +
+        (cafeSentN ? "\n켜진 뒤 알린 글: " + cafeSentN + "건" : "") +
+        (cafeErr ? "\n⚠️ " + cafeErr : "");
+}
+
+/** /오토3 진단에 붙일 줄 */
+function cafeDiag(room) {
+    if (!CAFE.on) return "";
+    var out = "";
+    if (CAFE.rooms.indexOf(room) !== -1) out += "\n카페 새글 " + CAFE.checkMin + "분마다 · 마지막 확인 " + cafeAgo(cafeOkAt);
+    if (cafeErr) out += "\n⚠️ 카페: " + cafeErr;
+    return out;
+}
+
 // ═══════════════ 명령어 ═══════════════
 
 /** 트리거 이름 목록을 보기 좋은 줄로 (개수 제한 포함) */
@@ -1759,6 +1946,7 @@ function diagText(room, sender) {
     if (lastRegErr) out += "\n⚠️ 등록 저장: " + lastRegErr;
     if (lastPeopleErr) out += "\n⚠️ 사람 기록: " + lastPeopleErr;
     try { out += sumDiag(room); } catch (e) {}
+    try { out += cafeDiag(room); } catch (e) {}
     return out;
 }
 
@@ -1832,7 +2020,11 @@ function response(room, msg, sender, isGroupChat, replier, who) {
 
         // ②-2 매일 대화 요약 — 그날 기록에 더하기만 한다 (올리기·알리기는 시계가 9시·15시에)
         try { sumNote(room, sender, msg, replier); } catch (e) { lastSumErr = String(e); }
+        if (CAFE.rooms.indexOf(room) !== -1) cafeReplier[room] = replier;
         if (sumCommand(room, text, sender, replier)) return;
+
+        // ⑤-4 카페 새 글 알림 상태 — 조교방에서만, 누구나 (다른 방에선 아무 말 안 함)
+        if (text === PREFIX + "카페" && CAFE_CMD_ROOMS.indexOf(room) !== -1) { replier.reply(cafeStatusText()); return; }
 
         // ③ 기록 조회 — 지정한 방에서만, 누구나
         if (room === VIEW_ROOM) {
@@ -1934,9 +2126,15 @@ function response(room, msg, sender, isGroupChat, replier, who) {
     }
 }
 
-// 요약 시계 켜기 — 9시·15시 올리기·알리기 (요약할 방이 있을 때만)
-if (SUMMARY_ROOMS.length > 0) {
-    try { sumClock = startClock(function () { sumTick(new Date().getTime()); }, SUMMARY_TICK_SEC * 1000); } catch (e) { lastSumErr = "시계: " + e; }
+// 시계 켜기 — 요약(9시·15시 올리기·알리기)과 카페 새 글 확인이 같이 쓴다
+if (SUMMARY_ROOMS.length > 0 || CAFE.on) {
+    try {
+        sumClock = startClock(function () {
+            var now = new Date().getTime();
+            try { if (SUMMARY_ROOMS.length > 0) sumTick(now); } catch (e) { lastSumErr = "시계: " + e; }
+            try { cafeTick(now); } catch (e) { cafeErr = "시계: " + e; }
+        }, SUMMARY_TICK_SEC * 1000);
+    } catch (e) { lastSumErr = "시계: " + e; }
 }
 
 // /감지 켜고 끄기를 할 수 있는 사람 — 오토봇엔 관리자 목록이 따로 없어서 여기서 정한다 (대화명에 들어 있으면)

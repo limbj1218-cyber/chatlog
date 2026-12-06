@@ -153,6 +153,23 @@ function ghExists(path, token, done) {
     })();
 }
 
+/** 깃헙 API 요청 하나 → done(code, body) (fetch 를 기다리지 않고 돌려 둔다) */
+function ghReq(method, url, token, bodyStr, accept, done) {
+    (async function () {
+        var code = 0, body = "";
+        try {
+            var f = PLAT.fetch || fetch;
+            var hd = { "Authorization": "Bearer " + token, "Accept": accept || "application/vnd.github+json", "User-Agent": "autobot3" };
+            var o = { method: method, headers: hd };
+            if (bodyStr) { o.body = bodyStr; hd["Content-Type"] = "application/json; charset=utf-8"; }
+            var r = await f(url, o);
+            code = r.status;
+            body = String(await r.text());
+        } catch (e) { body = String(e); }
+        try { done(code, body); } catch (e) {}
+    })();
+}
+
 /** 그 방에 먼저 말 걸기 — 로더 코어의 PLAT.send (봇 send → Chat.findRoom → 그 방 마지막 메시지의 방) */
 function platSend(room, text) {
     try { return !!(PLAT.send && PLAT.send(String(room), String(text))); } catch (e) { return false; }

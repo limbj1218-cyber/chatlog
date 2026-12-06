@@ -61,6 +61,9 @@ const tick = () => ticks.forEach((f) => f());
 let fetchLog = [];
 // 가짜 깃헙 Contents API — 올린 파일을 모아 둔다
 let gh = {}, puts = [], putFail = 0;
+let kicks = 0, feedReads = 0;
+const ART = (id, subject, menu, writer) => ({ id, subject, menu: menu || "자유게시판", menuId: 1, writer: writer || "철수", ts: 0 });
+let feed = { updatedAt: "x", clubId: 31826646, cafeName: "오토워커3기", cafeUrl: "f-e/cafes/31826646", articles: [ART(5, "옛 글")] };
 globalThis.fetch = async (url, opt) => {
     const u = decodeURIComponent(url.split("?")[0]);
     const R = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => body });
@@ -76,6 +79,15 @@ globalThis.fetch = async (url, opt) => {
         gh[p] = { sha: "s" + puts.length, text };
         puts.push({ path: p, text, message: b.message });
         return R(gh[p] && b.sha ? 200 : 201, "{}");
+    }
+    // 카페 새 글 알림 (2026-12-06) — 감시 깨우기와 비공개 저장소의 목록
+    if (u === "https://api.github.com/repos/limbj1218-cyber/chatlog/actions/workflows/cafe-watch.yml/dispatches") {
+        if (opt.headers.Authorization !== "Bearer ghp_TESTTOKEN1234567890abcd") return R(401, "{}");
+        kicks++; return R(204, "");
+    }
+    if (u === "https://api.github.com/repos/limbj1218-cyber/cafe-watch/contents/latest.json") {
+        if (opt.headers.Authorization !== "Bearer ghp_TESTTOKEN1234567890abcd") return R(401, "{}");
+        feedReads++; return R(200, JSON.stringify(feed));
     }
     fetchLog.push(u);
     if (u.endsWith("/bot/오토봇3데이터.json")) return R(200, DATA);
@@ -541,6 +553,53 @@ t("오늘 바꾼 것은 오늘 아래", r.indexOf("• 그저께이름2 → 오�
 t("사람 수는 사람 기준 (2명)", r.indexOf("닉변 감지 [오토3사담방] (2명)") !== -1, r);
 r = say("x", "/닉변감지", "오토3프프");
 t("프반 /닉변감지 는 프반 기록", r.indexOf("닉전사담") === -1 && r.indexOf("[오토3사담방]") === -1, r);
+
+// ── 12. 카페 새 글 알림 — 새 카페(31826646) 글을 오토3·오토3프프 에 (2026-12-06) ──
+const cafeStep = async () => {      // 감시 깨우기 → 40초 넘게 지나 목록 읽기
+    setNow(Date.now() + 4 * 60000); tick(); await flush();
+    setNow(Date.now() + 60000); tick(); await flush(); await flush();
+};
+sent = [];
+await cafeStep();
+t("감시를 깨우고 목록을 읽음", kicks > 0 && feedReads > 0, { kicks, feedReads });
+t("처음엔 기준만 잡고 알리지 않음", sent.length === 0, sent);
+feed.articles.unshift(ART(6, "3기 공지입니다", "공지", "매니저"));
+sent = [];
+await cafeStep();
+const CAFE1 = "📢 오토워커3기 카페 새글\n\n[공지] 3기 공지입니다\n✍️ 매니저\nhttps://cafe.naver.com/f-e/cafes/31826646/articles/6";
+t("새 글 → 오토3 에", sent.indexOf("오토3|" + CAFE1) !== -1, sent);
+t("새 글 → 오토3프프 에", sent.indexOf("오토3프프|" + CAFE1) !== -1, sent);
+t("새 글 → 조교방에도", sent.indexOf(JO + "|" + CAFE1) !== -1, sent);
+t("다른 방엔 안 보냄 (세 방만)", sent.length === 3, sent);
+sent = [];
+await cafeStep();
+t("같은 글은 다시 안 보냄", sent.length === 0, sent);
+feed.articles.unshift(ART(9, "셋째"), ART(8, "둘째"), ART(7, "첫째"));
+sent = [];
+await cafeStep();
+r = sent.find((x) => x.indexOf("오토3|") === 0) || "";
+t("여러 건은 한 번에 (3건, 오래된 글부터)", r.indexOf("📢 오토워커3기 카페 새글 3건") !== -1 && r.indexOf("첫째") < r.indexOf("둘째") && r.indexOf("둘째") < r.indexOf("셋째") && sent.length === 3, sent);
+botSendFail = true;
+feed.articles.unshift(ART(10, "못 보낸 글"));
+say("영희", "안녕", "오토3"); say("영희", "안녕", "오토3프프"); say("영희", "안녕", JO);   // 그 방에서 받은 마지막 메시지로 대신 보낼 길
+sent = [];
+await cafeStep();
+t("먼저 말 걸기가 안 돼도 그 방 마지막 메시지로 보냄", sent.filter((x) => x.indexOf("못 보낸 글") !== -1).length === 3, sent);
+botSendFail = false;
+r = say("x", "/카페", JO);
+t("/카페 상태", r.indexOf("📰 카페 새글 알림 (오토워커3기)") !== -1 && r.indexOf("켜짐 ✅") !== -1 && r.indexOf("오토3사담방 · 오토3프반 · 오토워커 조교방") !== -1 && r.indexOf("⚠️") === -1, r);
+t("/카페 에 깃헙이라는 말 없음", r.indexOf("깃헙") === -1, r);
+t("/카페 는 조교방에서만 (오토3·오토3프프 무반응)", say("x", "/카페", "오토3") === "" && say("x", "/카페", "오토3프프") === "");
+const feedOld = feed;
+feed = { updatedAt: "y", clubId: 31766195, cafeName: "예전카페", articles: [ART(99999, "예전 카페 글")] };
+sent = [];
+await cafeStep();
+t("다른 카페 목록이면 안 보냄", sent.length === 0, sent);
+t("/카페 에 기다리는 중 안내", say("x", "/카페", JO).indexOf("아직 다른 카페 목록이에요") !== -1);
+feed = feedOld;
+await cafeStep();
+t("다시 새 카페 목록이면 경고 사라짐", say("x", "/카페", JO).indexOf("⚠️") === -1);
+t("기준 글번호는 폰 파일에", JSON.parse(fs.readFileSync(path.join(PROJ, "data", "카페상태.json"), "utf8")).lastId === 10);
 
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });

@@ -38,7 +38,7 @@
  */
 export default function cafeBody(__ROOMS__, __TOKEN__, __ADMINS__, __PLAT__) {
 var scriptName = "카페봇";
-var BOT_VER = "1206-1";
+var BOT_VER = "1206-2";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -56,6 +56,8 @@ var PREFIX = "/";
 
 var CAFE = {
     on: true,                       // false 면 알림 기능 전체 정지
+    clubId: "31766195",             // 이 봇이 알릴 카페 — 감시(cafe-watch.yml)가 다른 카페를 읽으면 알리지 않는다.
+                                    // 2026-12-06 감시를 새 카페(31826646)로 바꾸고 그 알림은 오토봇3 가 오토3 쪽에 한다(사용자) → 이 봇은 쉰다
     cafeUrl: "autoworker2",         // 링크용 주소 (cafe.naver.com/이것/글번호)
     name: "오토워커",                // 알림 제목에 쓰는 이름
     rooms: ["오토2프프", "오토2"],   // 알림 보낼 방
@@ -361,6 +363,10 @@ async function cafeCheck(noKick) {
         var j = await fetchCafeFeed(token);
         if (!j || !j.articles) { cafeErr = "받은 내용이 올바르지 않아요"; return; }
         cafeUpdatedAt = String(j.updatedAt || "");
+        if (j.clubId && CAFE.clubId && String(j.clubId) !== String(CAFE.clubId)) {
+            cafeErr = "감시하는 카페가 바뀌어 이 봇은 알리지 않아요 (새 카페 알림은 오토봇3)";
+            return;
+        }
 
         var list = j.articles, fresh = [], i;
         for (i = 0; i < list.length; i++) if (cafeWanted(list[i])) fresh.push(list[i]);

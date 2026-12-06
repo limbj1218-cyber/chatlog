@@ -76,6 +76,14 @@ sentRooms = [];
 await bot.checkNow();
 ok("다시 안 보냄", sentRooms.length === 0, sentRooms);
 
+console.log("\n═══ 감시가 다른 카페를 읽으면 알리지 않는다 (2026-12-06 새 카페는 오토봇3) ═══");
+sentRooms = [];
+feed = { updatedAt: "t3", clubId: 31826646, articles: [art(500, "새 카페 글")] };
+await bot.checkNow();
+ok("다른 카페 글은 안 보냄", sentRooms.length === 0, sentRooms);
+ok("기준 그대로", bot.status().lastId === 102, bot.status());
+feed = { updatedAt: "t4", clubId: 31766195, articles: [art(102, "새 글이다")] };
+
 console.log("\n═══ 발송 실패하면 기준을 올리지 않는다 ═══");
 const disk2 = {};
 const bot2 = cafeBody(["오토2"], "T", ["후파"], Object.assign({}, PLAT, {

@@ -2,7 +2,7 @@ name: 카페 새글 감시
 
 # 네이버 카페(비공개)의 최신 글 목록을 주기적으로 받아
 # 비공개 저장소 limbj1218-cyber/cafe-watch 의 latest.json 으로 기록한다.
-# 오토봇(폰)이 그 파일을 읽어 방에 알린다.
+# 오토봇3(폰)이 그 파일을 읽어 오토3·오토3프프 에 알린다 (2026-12-06 — 그 전엔 카페봇이 오토2 쪽에).
 #
 # ★ 글 제목은 로그에 출력하지 않는다 (이 저장소는 공개이므로 실행 로그도 공개된다).
 # ★ 필요한 시크릿
@@ -19,8 +19,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CLUBID: "31766195"
-  CAFE_URL: "autoworker2"
+  CLUBID: "31826646"            # 2026-12-06 새 카페 (예전 31766195 autoworker2). 오토봇3 의 CAFE.clubId 와 같게
+  CAFE_URL: "f-e/cafes/31826646"
   PER_PAGE: "20"
   TARGET_REPO: "limbj1218-cyber/cafe-watch"
 
