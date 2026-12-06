@@ -290,7 +290,7 @@ function handle(room, msg, sender, isGroupChat, replier, extra) {
         if (text === "/레몬업데이트") {
             if (!isLoaderAdmin(sender)) return;
             loadRemote();
-            replier.reply("🔄 깃헙에서 최신 레몬봇 코드를 불러왔어요! (" + loadMethod + ")");
+            replier.reply("🔄 서버에서 최신 레몬봇 코드를 불러왔어요! (" + loadMethod + ")");
             return;
         }
         if (text === "/내정보") {

@@ -71,12 +71,12 @@ const flush = () => new Promise((r) => realSetTimeout(r, 30));
 // ── 1. 처음 설치 ──
 let main = await import(pathToFileURL(path.join(PROJ, "main.js")).href);
 await flush();
-t("처음: 깃헙에서 본체 받음", fs.existsSync(path.join(PROJ, KEY + "_body.js")));
+t("처음: 서버에서 본체 받음", fs.existsSync(path.join(PROJ, KEY + "_body.js")));
 t("처음: 자동응답 데이터도 받음", fetchLog.some((u) => u.indexOf(encodeURIComponent("오토봇데이터.json")) !== -1), fetchLog);
 t("데이터 폴더에 캐시 저장", fs.existsSync(path.join(PROJ, "data", "오토봇캐시.json")));
 
 let info = say("x", "/오토로더");
-t("로더 상태: 본체 있음", /본체: \d{4}-\d+\S* ✅/.test(info) && info.indexOf("데이터: 깃헙") !== -1, info);
+t("로더 상태: 본체 있음", /본체: \d{4}-\d+\S* ✅/.test(info) && info.indexOf("데이터: 서버") !== -1, info);
 
 // ── 2. 자동응답 ──
 t("봇테스트", say("철수", "봇테스트", "H1").indexOf("정상 동작") !== -1);
@@ -296,8 +296,8 @@ t("깨진 본체: 실패 알림", sent.join().indexOf("업데이트 실패") !==
 remoteBody = null; remoteData = null;
 say("후파", "/오토업데이트", "HA");
 await flush(); await flush();
-t("깃헙 안 됨: 지금 본체로 계속", sent.join().indexOf("계속 돌아요") !== -1, sent);
-t("깃헙 안 됨: 자동응답은 그대로", say("철수", "봇테스트", "H1").indexOf("정상 동작") !== -1);
+t("서버 안 됨: 지금 본체로 계속", sent.join().indexOf("계속 돌아요") !== -1, sent);
+t("서버 안 됨: 자동응답은 그대로", say("철수", "봇테스트", "H1").indexOf("정상 동작") !== -1);
 
 // ── 8. 옛 데이터 가져오기 ──
 const old = path.join(HERE, "old");

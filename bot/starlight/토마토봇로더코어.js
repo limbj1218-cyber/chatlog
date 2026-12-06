@@ -22,7 +22,7 @@
  */
 export default async function loaderCore(CFG) {
     CFG = CFG || {};
-    const LOADER_VER = "core-1117-2";
+    const LOADER_VER = "core-1206-1";
     const KEY = "tomato";
     const BOT_NAME = "토마토봇";
 
@@ -66,7 +66,7 @@ export default async function loaderCore(CFG) {
         let testFile = "";
         try {
             const res = await fetch(CORE_URL + "?t=" + Date.now());
-            if (!res.ok) throw new Error("깃헙 응답 " + res.status);
+            if (!res.ok) throw new Error("서버 응답 " + res.status);
             const text = await res.text();
             if (text.indexOf("export default async function") === -1) throw new Error("로더 코어 형식이 아니에요");
             const ver = (/const LOADER_VER = "([^"]*)"/.exec(text) || [])[1] || "?";
@@ -143,7 +143,7 @@ export default async function loaderCore(CFG) {
     // ─── 본체 받기·읽기 ───
     async function fetchBody() {
         const res = await fetch(SRC_URL + "?t=" + Date.now());
-        if (!res.ok) throw new Error("깃헙 응답 " + res.status);
+        if (!res.ok) throw new Error("서버 응답 " + res.status);
         const text = await res.text();
         if (text.indexOf("export default function") === -1) throw new Error("받아온 코드가 본체 형식이 아니에요");
         return text;
@@ -165,7 +165,7 @@ export default async function loaderCore(CFG) {
         let from = "저장된 본체";
         if (!FileStream.exists(BODY_FILE)) {
             FileStream.write(BODY_FILE, await fetchBody());
-            from = "깃헙에서 처음 받음";
+            from = "서버에서 처음 받음";
         }
         start(await importFactory(BODY_REL), from);
     } catch (e) {
@@ -193,7 +193,7 @@ export default async function loaderCore(CFG) {
             const ver = (/var BOT_VER = "([^"]*)"/.exec(text) || [])[1] || "?";
             if (FileStream.exists(BODY_FILE)) FileStream.write(PREV_FILE, FileStream.read(BODY_FILE));
             FileStream.write(BODY_FILE, text);
-            room.send("🔄 깃헙에서 최신 " + BOT_NAME + "(본체 " + ver + ")를 받았어요. 다시 불러올게요!" + coreNote(core));
+            room.send("🔄 서버에서 최신 " + BOT_NAME + "(본체 " + ver + ")를 받았어요. 다시 불러올게요!" + coreNote(core));
             updating = false;
             setTimeout(() => {
                 try { BotManager.getCurrentBot().compile(); } catch (e) { lastErr = "다시 컴파일 실패: " + e; }

@@ -55,7 +55,7 @@ for a, b in [('/오토업데이트', '/오토3업데이트'), ('/오토로더', 
              ('            if (text === "/내정보") { event.room.send(myInfoText(sender, hash)); return; }',
               '            if (text === "/내정보" && inMyRooms(room)) { event.room.send(myInfoText(sender, hash)); return; }'),
              # 다른 방으로 먼저 말 걸기 (2026-12-03, 삭제 감지 알림을 조교방으로 보내려고) — 오토봇 코어엔 없다
-             ('    const LOADER_VER = "core-1117-3";', '    const LOADER_VER = "core-1203-2";'),
+             ('    const LOADER_VER = "core-1206-1";', '    const LOADER_VER = "core-1206-2";'),
              ('        fetch: (url, opt) => fetch(url, opt)\n    };',
               '        fetch: (url, opt) => fetch(url, opt),\n'
               '        // 폰에 그 파일이 있는지 (시간표.jpg/png 고르기, 2026-12-05) — 모르면 null\n'

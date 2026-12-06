@@ -35,7 +35,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇";
-var BOT_VER = "1203-1";
+var BOT_VER = "1206-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -265,7 +265,7 @@ function loadData() {
         var txt = fetchText(DATA_URL + "?t=" + lastLoadAt);
         var obj = parseData(txt);
         DATA = obj;
-        DATA_FROM = "깃헙";
+        DATA_FROM = "서버";
         lastOkAt = new Date();
         lastLoadErr = null;
         if (CACHE_FILE) fileWrite(CACHE_FILE, txt);
@@ -919,7 +919,7 @@ function regAdd(kind, rest) {
     if (trigger.charAt(0) === PREFIX) return "명령어는 " + PREFIX + " 로 시작할 수 없어요.";
     if (trigger.charAt(0) === CONTAIN_MARK) return CONTAIN_MARK + " 로 시작하는 이름은 쓸 수 없어요.";
     if (isFixed(trigger, kind)) {
-        return "「" + trigger + "」 는 깃헙에서 관리하는 고정 명령어예요.\n" +
+        return "「" + trigger + "」 는 고정 명령어예요.\n" +
             "여기서는 덮어쓸 수 없으니 다른 이름을 써 주세요.";
     }
 
@@ -956,7 +956,7 @@ function regDel(room, rest, sender) {
     }
     if (!kind) {
         if (isFixed(trigger)) {
-            return "「" + trigger + "」 는 깃헙에서 관리하는 고정 명령어라 여기서는 못 지워요.";
+            return "「" + trigger + "」 는 고정 명령어라 여기서는 못 지워요.";
         }
         return "「" + trigger + "」 는 (이 방에서) 등록된 게 없어요.";
     }
@@ -994,7 +994,7 @@ function diagText(room, sender) {
         out += "\n기록 " + (loadLogs()[room] || []).length + "개";
     }
     // 아래는 문제가 있을 때만 — 평소에는 보이지 않는다
-    if (!CACHE_FILE) out += "\n⚠️ 폰에 저장할 곳이 없어 깃헙만 씁니다";
+    if (!CACHE_FILE) out += "\n⚠️ 폰에 저장할 곳이 없어 서버에서 받은 것만 씁니다";
     if (lastLoadErr) out += "\n⚠️ 데이터: " + lastLoadErr;
     if (lastLogErr) out += "\n⚠️ 기록 저장: " + lastLogErr;
     if (lastRegErr) out += "\n⚠️ 등록 저장: " + lastRegErr;

@@ -20,7 +20,7 @@
  */
 export default async function loaderCore(CFG) {
     CFG = CFG || {};
-    const LOADER_VER = "core-1117-1";
+    const LOADER_VER = "core-1206-1";
     const KEY = "cafe";
     const BOT_NAME = "카페봇";
 
@@ -68,7 +68,7 @@ export default async function loaderCore(CFG) {
         let testFile = "";
         try {
             const res = await fetch(CORE_URL + "?t=" + Date.now());
-            if (!res.ok) throw new Error("깃헙 응답 " + res.status);
+            if (!res.ok) throw new Error("서버 응답 " + res.status);
             const text = await res.text();
             if (text.indexOf("export default async function") === -1) throw new Error("로더 코어 형식이 아니에요");
             const ver = (/const LOADER_VER = "([^"]*)"/.exec(text) || [])[1] || "?";
@@ -141,7 +141,7 @@ export default async function loaderCore(CFG) {
     // ─── 본체 받기·읽기 ───
     async function fetchBody() {
         const res = await fetch(SRC_URL + "?t=" + Date.now());
-        if (!res.ok) throw new Error("깃헙 응답 " + res.status);
+        if (!res.ok) throw new Error("서버 응답 " + res.status);
         const text = await res.text();
         if (text.indexOf("export default function") === -1) throw new Error("받아온 코드가 본체 형식이 아니에요");
         return text;
@@ -163,7 +163,7 @@ export default async function loaderCore(CFG) {
         let from = "저장된 본체";
         if (!FileStream.exists(BODY_FILE)) {
             FileStream.write(BODY_FILE, await fetchBody());
-            from = "깃헙에서 처음 받음";
+            from = "서버에서 처음 받음";
         }
         start(await importFactory(BODY_REL), from);
     } catch (e) {
@@ -193,7 +193,7 @@ export default async function loaderCore(CFG) {
             await importFactory("./" + testName);
             if (FileStream.exists(BODY_FILE)) FileStream.write(PREV_FILE, FileStream.read(BODY_FILE));
             FileStream.write(BODY_FILE, text);
-            room.send("🔄 깃헙에서 최신 " + BOT_NAME + "(본체 " + ver + ")를 받았어요. 다시 불러올게요!" + coreNote(core));
+            room.send("🔄 서버에서 최신 " + BOT_NAME + "(본체 " + ver + ")를 받았어요. 다시 불러올게요!" + coreNote(core));
             updating = false;
             setTimeout(() => {
                 try { BotManager.getCurrentBot().compile(); } catch (e) { lastErr = "다시 컴파일 실패: " + e; }
@@ -251,7 +251,7 @@ export default async function loaderCore(CFG) {
             "방 이름: [" + room + "] · 보낸 사람: [" + sender + "]\n" +
             "알림: " + (st.on ? "켜짐 ✅" : "꺼짐 ⏸️") + " · 마지막 글번호 " + (st.lastId || 0) +
             " · 보낸 글 " + (st.sent || 0) + "\n" +
-            "깃헙 토큰: " + (st.hasToken ? "있음 ✅" : "없음 ❌ (/깃토큰 으로 등록)") + "\n" +
+            "토큰: " + (st.hasToken ? "있음 ✅" : "없음 ❌ (/깃토큰 으로 등록)") + "\n" +
             "시계: " + (st.timer || "없음") + " · 발송 방식: " + (st.sendKind || "(아직)") + "\n" +
             "데이터 폴더: " + DATA_DIR +
             (loadErr ? "\n불러오기 오류: " + loadErr : "") +

@@ -47,7 +47,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1205-2s11";
+var BOT_VER = "1205-3s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -278,7 +278,7 @@ function startClock(fn, ms) {
 // ═══════════════ 자동응답 데이터 ═══════════════
 
 var DATA = null;          // { "_공통": {트리거:내용}, "방이름": {...} }
-var DATA_FROM = "없음";   // 깃헙 / 캐시 / 없음
+var DATA_FROM = "없음";   // 서버 / 캐시 / 없음  (방에 보이는 말엔 "깃헙" 을 쓰지 않는다 — 2026-12-05 사용자)
 var lastLoadAt = 0;       // 마지막 로드 "시도" 시각
 var lastOkAt = null;      // 마지막 성공 시각
 var lastLoadErr = null;
@@ -297,7 +297,7 @@ async function loadData() {
         var txt = await fetchText(DATA_URL + "?t=" + lastLoadAt);
         var obj = parseData(txt);
         DATA = obj;
-        DATA_FROM = "깃헙";
+        DATA_FROM = "서버";
         lastOkAt = new Date();
         lastLoadErr = null;
         if (CACHE_FILE) fileWrite(CACHE_FILE, txt);
@@ -1292,7 +1292,7 @@ function sumKick(now) {
     if (keys.length === 0) return;
     sumLastTry = now;
     var tok = sumToken();
-    if (!tok) { lastSumErr = "깃헙 토큰이 없어요 (/오토3토큰)"; return; }
+    if (!tok) { lastSumErr = "요약 토큰이 없어요 (/오토3토큰)"; return; }
     keys.sort();
     for (var i = 0; i < keys.length; i++) sumPutDay(all.pend[keys[i]], tok, null);
 }
@@ -1358,7 +1358,7 @@ function sumPrepare(room, now, st) {
     st.tryAt = now;
     st.fail = false;
     var tok = sumToken();
-    if (!tok) { lastSumErr = "깃헙 토큰이 없어요 (/오토3토큰)"; return; }
+    if (!tok) { lastSumErr = "요약 토큰이 없어요 (/오토3토큰)"; return; }
     var jobs = [], k;
     for (k in all.pend) {
         if (!all.pend.hasOwnProperty(k) || all.pend[k].room !== room || sumBusy[k]) continue;
@@ -1481,7 +1481,7 @@ function sumDiag(room) {
     }
     var pend = 0;
     for (var k in all.pend) if (all.pend.hasOwnProperty(k)) pend++;
-    if (!sumToken()) out += "\n⚠️ 요약: 깃헙 토큰 없음 (/오토3토큰)";
+    if (!sumToken()) out += "\n⚠️ 요약: 토큰 없음 (/오토3토큰)";
     if (pend > 0) out += "\n⚠️ 요약: 못 올린 날 " + pend + "개";
     if (lastSumErr) out += "\n⚠️ 요약: " + lastSumErr;
     return out;
@@ -1493,10 +1493,10 @@ function sumTokenCmd(arg) {
     var t = String(arg || "").replace(/\s+/g, "");
     if (!t) {
         return "🔑 요약 토큰: " + (sumToken() ? "있음 ✅ (값은 비공개)" : "없음 ❌") + "\n" +
-            "넣기: " + PREFIX + "오토3토큰 <깃헙 토큰>\n" +
+            "넣기: " + PREFIX + "오토3토큰 <토큰>\n" +
             "(chatlog 저장소 Contents 읽기/쓰기 권한 — 넣은 뒤 그 메시지는 지워 주세요)";
     }
-    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) return "깃헙 토큰 모양이 아니에요 (github_pat_… 또는 ghp_…)";
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) return "토큰 모양이 아니에요 (github_pat_… 또는 ghp_…)";
     if (!p || !fileWrite(p, t)) return "폰에 저장을 못 했어요.";
     sumTok = t;
     lastSumErr = null;
@@ -1618,7 +1618,7 @@ function regAdd(kind, rest) {
             "바꾸려면 먼저 " + PREFIX + "사진삭제 " + trigger + " 해 주세요.";
     }
     if (isFixed(trigger, kind)) {
-        return "「" + trigger + "」 는 깃헙에서 관리하는 고정 명령어예요.\n" +
+        return "「" + trigger + "」 는 고정 명령어예요.\n" +
             "여기서는 덮어쓸 수 없으니 다른 이름을 써 주세요.";
     }
 
@@ -1656,7 +1656,7 @@ function regDel(room, rest, sender) {
     if (!kind) {
         if (room === PHOTO_REG.from && photoRegs().hasOwnProperty(trigger)) return photoDel(trigger);
         if (isFixed(trigger)) {
-            return "「" + trigger + "」 는 깃헙에서 관리하는 고정 명령어라 여기서는 못 지워요.";
+            return "「" + trigger + "」 는 고정 명령어라 여기서는 못 지워요.";
         }
         return "「" + trigger + "」 는 (이 방에서) 등록된 게 없어요.";
     }
@@ -1694,7 +1694,7 @@ function diagText(room, sender) {
         out += "\n기록 " + (loadLogs()[room] || []).length + "개";
     }
     // 아래는 문제가 있을 때만 — 평소에는 보이지 않는다
-    if (!CACHE_FILE) out += "\n⚠️ 폰에 저장할 곳이 없어 깃헙만 씁니다";
+    if (!CACHE_FILE) out += "\n⚠️ 폰에 저장할 곳이 없어 서버에서 받은 것만 씁니다";
     if (lastLoadErr) out += "\n⚠️ 데이터: " + lastLoadErr;
     if (lastLogErr) out += "\n⚠️ 기록 저장: " + lastLogErr;
     if (lastRegErr) out += "\n⚠️ 등록 저장: " + lastRegErr;

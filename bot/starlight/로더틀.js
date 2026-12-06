@@ -47,7 +47,7 @@ let rescuing = false;
 
 async function fetchCore() {
     const res = await fetch(CORE_URL + "?t=" + Date.now());
-    if (!res.ok) throw new Error("깃헙 응답 " + res.status);
+    if (!res.ok) throw new Error("서버 응답 " + res.status);
     const text = await res.text();
     if (text.indexOf("export default async function") === -1) throw new Error("받아온 코드가 로더 코어 형식이 아니에요");
     return text;
@@ -64,7 +64,7 @@ try {
     let from = "저장된 코어";
     if (!FileStream.exists(CORE_FILE)) {
         FileStream.write(CORE_FILE, await fetchCore());
-        from = "깃헙에서 처음 받음";
+        from = "서버에서 처음 받음";
     }
     await startCore("./" + KEY + "_core.js", from);
 } catch (e) {

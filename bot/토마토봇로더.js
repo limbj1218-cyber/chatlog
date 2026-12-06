@@ -290,7 +290,7 @@ function handle(room, msg, sender, isGroupChat, replier, extra) {
         if (text === "/토마토업데이트") {
             if (!isLoaderAdmin(sender)) return;
             loadRemote();
-            replier.reply("🔄 깃헙에서 최신 토마토봇 코드를 불러왔어요! (" + loadMethod + ")");
+            replier.reply("🔄 서버에서 최신 토마토봇 코드를 불러왔어요! (" + loadMethod + ")");
             return;
         }
         if (text === "/내정보") {

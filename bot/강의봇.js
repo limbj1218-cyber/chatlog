@@ -41,7 +41,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "강의봇";
-var BOT_VER = "1005-1";
+var BOT_VER = "1206-1";
 
 // ─────────────── 설정 ───────────────
 // /강의전체 를 볼 수 있는 사람 (대화명에 포함되면 허용). 로더가 __ADMINS__ 로 넘겨주면 그걸 쓴다.
@@ -303,7 +303,7 @@ function loadAll() {
     }
     COURSES = list;
     DATA = newData;
-    DATA_FROM = "깃헙";
+    DATA_FROM = "서버";
     lastOkAt = new Date();
     lastLoadErr = null;
     saveCache();
@@ -663,7 +663,7 @@ function regsEmpty(course) {
 
 /** 깃헙에서 받은 등록분을 폰에 적용한다 (갈래별 파일로 저장) */
 function adoptRegs(course, data) {
-    if (!data || typeof data !== "object" || isArray(data)) throw "깃헙 등록 파일 형식이 올바르지 않아요";
+    if (!data || typeof data !== "object" || isArray(data)) throw "서버 등록 파일 형식이 올바르지 않아요";
     var name = String(course["이름"]);
     if (!REGS[name]) REGS[name] = {};
     for (var i = 0; i < REG_KINDS.length; i++) {
@@ -785,12 +785,12 @@ function syncPull(course) {
 
 /** 진단 한 줄 */
 function syncLine(name) {
-    if (!GITHUB.TOKEN) return "깃헙 저장 꺼짐 (로더에 토큰 없음)";
+    if (!GITHUB.TOKEN) return "서버 저장 꺼짐 (로더에 토큰 없음)";
     var s = syncOf(name);
-    if (s.err) return "⚠️ 깃헙 미반영: " + s.err;
-    if (s.dirty || s.running) return "깃헙 올리는 중…";
-    if (s.okAt) return "깃헙 반영 · " + shortTime(s.okAt);
-    return s.sha ? "깃헙 동기화됨" : "깃헙 등록 없음";
+    if (s.err) return "⚠️ 서버 미반영: " + s.err;
+    if (s.dirty || s.running) return "서버에 올리는 중…";
+    if (s.okAt) return "서버 반영 · " + shortTime(s.okAt);
+    return s.sha ? "서버 동기화됨" : "서버 등록 없음";
 }
 
 // ═══════════════ 명령어 ═══════════════
@@ -856,7 +856,7 @@ function regAdd(course, kind, rest) {
     if (trigger.charAt(0) === PREFIX) return "명령어는 " + PREFIX + " 로 시작할 수 없어요.";
     if (trigger.charAt(0) === CONTAIN_MARK) return CONTAIN_MARK + " 로 시작하는 이름은 쓸 수 없어요.";
     if (isFixed(course, trigger)) {
-        return "「" + trigger + "」 는 깃헙에서 관리하는 고정 명령어예요.\n" +
+        return "「" + trigger + "」 는 고정 명령어예요.\n" +
             "여기서는 덮어쓸 수 없으니 다른 이름을 써 주세요.";
     }
 
@@ -888,7 +888,7 @@ function regDel(course, rest) {
     var kind = kindHaving(course, trigger);
     if (!kind) {
         if (isFixed(course, trigger)) {
-            return "「" + trigger + "」 는 깃헙에서 관리하는 고정 명령어라 여기서는 못 지워요.";
+            return "「" + trigger + "」 는 고정 명령어라 여기서는 못 지워요.";
         }
         return "「" + trigger + "」 는 등록된 게 없어요.";
     }

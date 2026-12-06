@@ -210,7 +210,7 @@ function handle(room, msg, sender, isGroupChat, replier) {
         if (text === "/제련업데이트") {
             if (!isLoaderAdmin(sender)) return;
             loadRemote();
-            replier.reply("🔄 깃헙에서 최신 제련봇 코드를 불러왔어요! (" + loadMethod + ")");
+            replier.reply("🔄 서버에서 최신 제련봇 코드를 불러왔어요! (" + loadMethod + ")");
             return;
         }
         if (text === "/제련로더") {

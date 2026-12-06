@@ -292,7 +292,7 @@ function loadRemote(useNetwork) {
 
     remoteResponse = factory(MY_ROOMS, MY_TOKEN, SUPER_ADMINS);
     loadedAt = new Date();
-    codeFrom = fromCache ? "폰에 저장된 코드" : "깃헙";
+    codeFrom = fromCache ? "폰에 저장된 코드" : "서버";
     // 깃헙에서 제대로 받았을 때만 저장해 둔다 (다음에 깃헙이 안 될 때 쓸 것)
     if (!fromCache) { try { fileWrite(codeCachePath(), code); } catch (e) {} }
     lastError = fromCache ? netErr : null;
@@ -323,7 +323,7 @@ function handle(room, msg, sender, isGroupChat, replier) {
         if (text === "/카페업데이트") {
             if (!isLoaderAdmin(sender)) return;
             loadRemote(true);   // 관리자가 직접 시킨 것이니 여기서는 기다린다
-            replier.reply("🔄 깃헙에서 최신 카페봇 코드를 불러왔어요! (" + loadMethod + ")");
+            replier.reply("🔄 서버에서 최신 카페봇 코드를 불러왔어요! (" + loadMethod + ")");
             return;
         }
         if (text === "/카페로더") {

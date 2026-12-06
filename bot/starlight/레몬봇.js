@@ -47,7 +47,7 @@
  */
 export default function lemonBody(__ROOMS__, __ADMINS__, __PLAT__) {
 var scriptName = "레몬봇";
-var BOT_VER = "1129-1s9";
+var BOT_VER = "1206-1s9";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["레몬"];
@@ -1284,14 +1284,14 @@ async function askWork(job) {
         }));
         if (put.code !== 201 && put.code !== 200) {
             askLastErr = "질문 올리기 실패 (HTTP " + put.code + ")";
-            askSend(job.room, "⚠️ 질문을 보내지 못했어요 (깃헙 " + put.code + ")\n관리자는 /클로드 로 상태를 확인해 주세요.");
+            askSend(job.room, "⚠️ 질문을 보내지 못했어요 (서버 " + put.code + ")\n관리자는 /클로드 로 상태를 확인해 주세요.");
             return;
         }
         var wf = await askHttp("POST", "https://api.github.com/repos/" + ASK.WF_REPO +
             "/actions/workflows/" + ASK.WF_FILE + "/dispatches", JSON.stringify({ ref: ASK.WF_REF }));
         if (wf.code !== 204) {
             askLastErr = "워크플로우 깨우기 실패 (HTTP " + wf.code + ")";
-            askSend(job.room, "⚠️ 클로드를 깨우지 못했어요 (깃헙 " + wf.code + ")\n관리자는 /클로드 로 상태를 확인해 주세요.");
+            askSend(job.room, "⚠️ 클로드를 깨우지 못했어요 (서버 " + wf.code + ")\n관리자는 /클로드 로 상태를 확인해 주세요.");
             return;
         }
 
@@ -1331,7 +1331,7 @@ async function askWork(job) {
 function askStatus(room) {
     return "🤖 클로드 답변\n" +
         "이 방: " + (askOn[room] ? "켜짐 ✅" : "꺼짐 ⛔") + "\n" +
-        "깃헙 토큰: " + (askToken ? "등록됨 ✅" : "없음 ❌ (/클로드토큰 으로 등록)") + "\n" +
+        "토큰: " + (askToken ? "등록됨 ✅" : "없음 ❌ (/클로드토큰 으로 등록)") + "\n" +
         "기다리는 질문: " + askBusy + "개 · 답한 질문: " + askAnswered + "개" +
         (askLastErr ? "\n⚠️ 마지막 문제: " + askLastErr : "");
 }
@@ -1345,7 +1345,7 @@ function handleAsk(room, raw, sender, isGroupChat) {
             askOn[room] = true;
             saveData();
             return "🤖 클로드 답변을 켰어요!\n점 하나 붙여서 물어보세요. 예) .오늘 저녁 뭐 먹지?\n(답은 1~2분 걸려요 · 끄려면 ...)" +
-                (askToken ? "" : "\n⚠️ 아직 깃헙 토큰이 없어요 — /클로드토큰 으로 먼저 넣어 주세요.");
+                (askToken ? "" : "\n⚠️ 아직 토큰이 없어요 — /클로드토큰 으로 먼저 넣어 주세요.");
         }
         askOn[room] = false;
         saveData();
@@ -1356,19 +1356,19 @@ function handleAsk(room, raw, sender, isGroupChat) {
     if (raw === "/클로드토큰" || raw.indexOf("/클로드토큰 ") === 0) {
         if (!isAdmin(sender)) return "해당 명령어를 사용할 수 있는 권한이 없습니다.";
         var v = raw.substring(6).replace(/[\r\n\s]+/g, "");
-        if (!v) return "🔐 깃헙 토큰: " + (askToken ? "등록됨 ✅" : "없음 ❌") +
+        if (!v) return "🔐 토큰: " + (askToken ? "등록됨 ✅" : "없음 ❌") +
             "\n사용법: /클로드토큰 <토큰>\n지우려면: /클로드토큰 삭제";
         if (v === "삭제") {
             askToken = "";
             fileWrite(ASK_TOKEN_FILE, "");
-            return "🗑️ 깃헙 토큰을 지웠어요.";
+            return "🗑️ 토큰을 지웠어요.";
         }
         if (v.indexOf("ghp_") !== 0 && v.indexOf("github_pat_") !== 0) {
             return "⛔ 토큰은 보통 ghp_ 또는 github_pat_ 로 시작해요.";
         }
         askToken = v;
         var saved = fileWrite(ASK_TOKEN_FILE, v);
-        return "🔐 깃헙 토큰을 등록했어요 (" + v.length + "자)" +
+        return "🔐 토큰을 등록했어요 (" + v.length + "자)" +
             (saved ? "" : "\n⚠️ 파일 저장 실패 — 앱을 껐다 켜면 사라집니다") +
             (isGroupChat ? "\n⚠️ 단톡방이에요 — 방금 보낸 메시지를 꼭 삭제하세요!" : "");
     }
@@ -1381,7 +1381,7 @@ function handleAsk(room, raw, sender, isGroupChat) {
     var question = raw.substring(1).trim();
     if (!question) return null;
 
-    if (!askToken) return "⚠️ 깃헙 토큰이 없어서 물어볼 수 없어요. (관리자: /클로드토큰)";
+    if (!askToken) return "⚠️ 토큰이 없어서 물어볼 수 없어요. (관리자: /클로드토큰)";
     if (question.length > ASK.MAX_LEN) return "✂️ 질문이 너무 길어요. " + ASK.MAX_LEN + "자 안으로 줄여 주세요.";
 
     var now = new Date().getTime();

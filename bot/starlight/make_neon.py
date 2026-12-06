@@ -155,14 +155,14 @@ async function askWork(job) {
         }));
         if (put.code !== 201 && put.code !== 200) {
             askLastErr = "질문 올리기 실패 (HTTP " + put.code + ")";
-            askSend(job.room, "⚠️ 질문을 보내지 못했어요 (깃헙 " + put.code + ")\n관리자는 /클로드 로 상태를 확인해 주세요.");
+            askSend(job.room, "⚠️ 질문을 보내지 못했어요 (서버 " + put.code + ")\n관리자는 /클로드 로 상태를 확인해 주세요.");
             return;
         }
         var wf = await askHttp("POST", "https://api.github.com/repos/" + ASK.WF_REPO +
             "/actions/workflows/" + ASK.WF_FILE + "/dispatches", JSON.stringify({ ref: ASK.WF_REF }));
         if (wf.code !== 204) {
             askLastErr = "워크플로우 깨우기 실패 (HTTP " + wf.code + ")";
-            askSend(job.room, "⚠️ 클로드를 깨우지 못했어요 (깃헙 " + wf.code + ")\n관리자는 /클로드 로 상태를 확인해 주세요.");
+            askSend(job.room, "⚠️ 클로드를 깨우지 못했어요 (서버 " + wf.code + ")\n관리자는 /클로드 로 상태를 확인해 주세요.");
             return;
         }
 

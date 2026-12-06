@@ -38,7 +38,7 @@
  */
 export default function cafeBody(__ROOMS__, __TOKEN__, __ADMINS__, __PLAT__) {
 var scriptName = "카페봇";
-var BOT_VER = "0909-1";
+var BOT_VER = "1206-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -172,14 +172,14 @@ async function setTokenCmd(arg, sender, isGroupChat) {
     var v = String(arg || "").replace(/[\r\n]+/g, " ").replace(/^\s+|\s+$/g, "");
 
     if (!v) {
-        return "🔐 깃헙 토큰\n─────────────\n" +
+        return "🔐 토큰\n─────────────\n" +
             "현재: " + (ghToken() ? "등록됨 ✅" : "없음 ❌") + "\n\n" +
             "사용법: " + PREFIX + "깃토큰 <토큰>\n지우려면: " + PREFIX + "깃토큰 삭제";
     }
     if (v === "삭제") {
         GH_TOKEN = "";
         if (TOKEN_FILE) fileWrite(TOKEN_FILE, "");
-        return "🗑️ 깃헙 토큰을 지웠어요.";
+        return "🗑️ 토큰을 지웠어요.";
     }
     if (v.indexOf("gh") !== 0 && v.indexOf("github_pat_") !== 0) {
         return "⛔ 토큰은 보통 ghp_ 또는 github_pat_ 로 시작해요.";
@@ -189,7 +189,7 @@ async function setTokenCmd(arg, sender, isGroupChat) {
     var saved = false;
     if (TOKEN_FILE) saved = fileWrite(TOKEN_FILE, v);
 
-    var head = "🔐 깃헙 토큰을 등록했어요 (" + v.length + "자)" +
+    var head = "🔐 토큰을 등록했어요 (" + v.length + "자)" +
         (saved ? "" : "\n⚠️ 파일 저장 실패 — 앱을 껐다 켜면 사라집니다") +
         (isGroupChat ? "\n⚠️ 여기는 단톡방이에요 — 방금 보낸 메시지를 꼭 삭제하세요!" : "");
 
@@ -352,7 +352,7 @@ async function cafeCheck(noKick) {
     cafeCheckedAt = new Date();
     var token = ghToken();
     if (!token) {
-        cafeErr = "깃헙 토큰이 없어요 (" + PREFIX + "깃토큰 으로 등록하세요)";
+        cafeErr = "토큰이 없어요 (" + PREFIX + "깃토큰 으로 등록하세요)";
         return;
     }
     if (!noKick) runAsync(function () { return kickWorkflow(token); });
@@ -464,8 +464,8 @@ function cafeText() {
         "버전: " + BOT_VER + "\n" +
         "상태: " + (CAFE.on ? "켜짐 ✅" : "꺼짐 ⏸️") + "\n" +
         "확인 주기: " + CAFE.checkMin + "분 (타이머: " + TIMER_KIND + ")\n" +
-        "출처: 깃헙 " + GH_REPO + "\n" +
-        "깃헙 토큰: " + (ghToken() ? "등록됨 ✅" : "없음 ❌ (" + PREFIX + "깃토큰 으로 등록)") + "\n" +
+        "출처: 서버 " + GH_REPO + "\n" +
+        "토큰: " + (ghToken() ? "등록됨 ✅" : "없음 ❌ (" + PREFIX + "깃토큰 으로 등록)") + "\n" +
         "목록 갱신 시각: " + (cafeUpdatedAt || "(아직 없음)") + "\n" +
         "워크플로우 깨우기: " + (wfKickedAt
             ? (wfKickCode === 204 ? "정상 ✅" : "실패 (" + wfKickCode + ")") +
@@ -497,7 +497,7 @@ async function cafeDebugCmd(sender) {
     return cafeText() +
         "\n\n── 진단 ──\nHTTP: " + (LAST_HTTP || "(모름)") +
         "\n워크플로우 깨우기: " + (kicked ? "성공 ✅ (204)" : "실패 ❌ (" + wfKickCode + ")") +
-        "\n깃헙 토큰 길이: " + (ghToken() ? ghToken().length + "자" : "없음") +
+        "\n토큰 길이: " + (ghToken() ? ghToken().length + "자" : "없음") +
         "\n봇 공인 IP: " + (await myPublicIp()) +
         "\n응답 앞부분:\n" + (cafeRawHead || "(없음)") +
         "\n\n※ 방금 깨운 결과는 다음 확인(최대 " + CAFE.checkMin + "분)에 반영됩니다.";
@@ -507,7 +507,7 @@ async function cafeDebugCmd(sender) {
 async function cafeTestCmd(sender) {
     if (!isAdmin(sender)) return null;
     var token = ghToken();
-    if (!token) return "❌ 깃헙 토큰이 없어요 (" + PREFIX + "깃토큰 으로 등록하세요)";
+    if (!token) return "❌ 토큰이 없어요 (" + PREFIX + "깃토큰 으로 등록하세요)";
     try {
         var j = await fetchCafeFeed(token);
         var list = (j && j.articles) ? j.articles : [];

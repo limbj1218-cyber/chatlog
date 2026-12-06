@@ -295,7 +295,7 @@ function loadRemote(useNetwork) {
 
     remoteResponse = factory(MY_ROOMS, MY_COOKIE, SUPER_ADMINS);
     loadedAt = new Date();
-    codeFrom = fromCache ? "폰에 저장된 코드" : "깃헙";
+    codeFrom = fromCache ? "폰에 저장된 코드" : "서버";
     // 깃헙에서 제대로 받았을 때만 저장해 둔다 (다음에 깃헙이 안 될 때 쓸 것)
     if (!fromCache) { try { fileWrite(codeCachePath(), code); } catch (e) {} }
     // 캐시로 버틴 경우엔 왜 그랬는지 남겨 둔다

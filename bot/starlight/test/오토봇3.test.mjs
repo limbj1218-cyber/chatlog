@@ -326,7 +326,9 @@ t("폰 파일에 오늘 기록·알림 상태", saved.days["오토3"].lines.some
     saved.notice["오토3"].sent === true && Object.keys(saved.pend).length === 0, saved.notice);
 
 // ── 7. 삭제 감지 알림은 오토워커 조교방으로만 (2026-12-03) ──
-t("로더 코어 core-1203", say("x", "/오토3로더", "오토3").indexOf("core-1203") !== -1);
+r = say("x", "/오토3로더", "오토3");
+t("로더 코어 core-1206", r.indexOf("core-1206") !== -1, r);
+t("로더 안내에 깃헙이라는 말 없음", r.indexOf("깃헙") === -1 && say("x", "/오토3", "오토3").indexOf("깃헙") === -1, r);
 globalThis.KakaoDB = { isConnected: true };
 const jl = (a) => ({ size: () => a.length, get: (i) => a[i] });
 const kroom = (name) => ({ name, customName: null, send: (m) => { sent.push(name + "|" + m); return true; },

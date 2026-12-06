@@ -36,9 +36,9 @@ function say(room, text, sender = "테스터", hash = "H-" + sender) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-console.log("═══ 시작 — 깃헙에서 데이터 받기 ═══");
+console.log("═══ 시작 — 서버에서 데이터 받기 ═══");
 await wait(30);
-ok("깃헙에서 받아옴", bot.status().dataFrom === "깃헙", JSON.stringify(bot.status()));
+ok("서버에서 받아옴", bot.status().dataFrom === "서버", JSON.stringify(bot.status()));
 ok("캐시 파일에 저장됨", !!disk["오토봇캐시.json"]);
 ok("fetch 는 한 번만", fetched === 1, "fetched=" + fetched);
 
@@ -81,7 +81,7 @@ for (let i = 0; i < 5; i++) say("오토2", "잡담 " + i, "미미르", "H1");
 const log = say("공백기 근무표", "/삭제내역1")[0];
 ok("기록 되짚기", log.indexOf("잡담 4") !== -1, log.slice(0, 120));
 
-console.log("\n═══ 깃헙이 안 될 때 (캐시로 버티기) ═══");
+console.log("\n═══ 서버이 안 될 때 (캐시로 버티기) ═══");
 const bot2 = autoBody(["오토2"], {
   read: PLAT.read, write: PLAT.write,
   fetch: async () => { throw new Error("네트워크 없음"); }

@@ -67,9 +67,9 @@ const flush = () => new Promise((ok) => realSetTimeout(ok, 30));
 
 // ── 1. 처음 설치: 본체가 없으면 깃헙에서 받아 둔다 ──
 let main = await import(pathToFileURL(path.join(PROJ, "main.js")).href);
-t("처음: 깃헙에서 받음", fetchLog.some((x) => x.indexOf("raw.githubusercontent.com") !== -1) && fs.existsSync(path.join(PROJ, KEY + "_body.js")));
+t("처음: 서버에서 받음", fetchLog.some((x) => x.indexOf("raw.githubusercontent.com") !== -1) && fs.existsSync(path.join(PROJ, KEY + "_body.js")));
 let info = say("x", "/" + KIND + "로더", "HX");
-t("로더 상태: 본체 있음", /본체: \d{4}-\d+\S* ✅ \(깃헙에서 처음 받음\)/.test(info), info);
+t("로더 상태: 본체 있음", /본체: \d{4}-\d+\S* ✅ \(서버에서 처음 받음\)/.test(info), info);
 
 // ── 2. 재련·저장 ──
 Math.random = () => 0;   // 재련은 늘 성공
@@ -458,7 +458,7 @@ t("깨진 본체: 컴파일 안 부름", compiled === 1);
 remoteBody = null;
 say("멱살잡힌스쳐(후파)", "/" + KIND + "업데이트", "HA");
 await flush(); await flush();
-t("깃헙 안 됨: 실패 안내", sent.join().indexOf("깃헙 응답 404") !== -1, sent);
+t("서버 안 됨: 실패 안내", sent.join().indexOf("서버 응답 404") !== -1, sent);
 
 // ── 5. 옛 데이터 가져오기 ──
 const OLD = path.join(HERE, "old").replace(/\\/g, "/");

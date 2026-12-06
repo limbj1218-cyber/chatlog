@@ -66,9 +66,9 @@ const flush = () => new Promise((r) => realSetTimeout(r, 30));
 
 // ── 1. 처음 설치 ──
 let main = await import(pathToFileURL(path.join(PROJ, "main.js")).href);
-t("처음: 깃헙에서 본체 받음", fs.existsSync(path.join(PROJ, KEY + "_body.js")));
+t("처음: 서버에서 본체 받음", fs.existsSync(path.join(PROJ, KEY + "_body.js")));
 let info = say("x", "/카페로더");
-t("로더 상태", /본체: \d{4}-\d+ ✅/.test(info) && info.indexOf("깃헙 토큰: 없음") !== -1, info);
+t("로더 상태", /본체: \d{4}-\d+ ✅/.test(info) && info.indexOf("토큰: 없음") !== -1, info);
 
 // ── 2. 토큰 등록 → data 폴더 ──
 let r = say("후파", "/깃토큰 ghp_TESTTOKEN");

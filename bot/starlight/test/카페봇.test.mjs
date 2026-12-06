@@ -112,7 +112,7 @@ ok("토큰 등록 안내", tk.length === 1 && tk[0].indexOf("등록했어요") !
 ok("토큰 파일 저장", disk["gh_token.txt"] === "ghp_NEWTOKEN123");
 ok("단톡방 경고", tk[0].indexOf("꼭 삭제하세요") !== -1);
 
-console.log("\n═══ 깃헙이 안 될 때 ═══");
+console.log("\n═══ 서버이 안 될 때 ═══");
 const disk3 = {};
 const bad = cafeBody(["오토2"], "T", ["후파"], Object.assign({}, PLAT, {
     read: (n) => (Object.prototype.hasOwnProperty.call(disk3, n) ? disk3[n] : null),
