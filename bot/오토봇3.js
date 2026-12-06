@@ -46,7 +46,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1205-3";
+var BOT_VER = "1206-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -960,6 +960,17 @@ function findContain(table, text) {
 var HASH_PREFIX = "#h:";
 var NICK_HIST_MAX = 10;    // 한 사람당 남겨 둘 대화명 개수 (첫 이름은 늘 남긴다)
 var NICK_LIST_MAX = 30;    // /닉변감지 에 한 번에 보여줄 사람 수
+// 이 방에서 /닉변감지 를 치면 다른 방의 기록을 보여준다 — 조교방은 관리할 필요가 없어서 사담방을 본다 (2026-12-06 사용자)
+var NICK_VIEW_FROM = { "오토워커 조교방": "오토3" };
+function nickViewRoom(room) {
+    return NICK_VIEW_FROM.hasOwnProperty(room) ? NICK_VIEW_FROM[room] : room;
+}
+/** 다른 방 기록을 보여줄 땐 머리글에 그 방 이름을 붙인다 */
+function nickViewLabel(room, txt) {
+    var nr = nickViewRoom(room);
+    if (!txt || nr === room) return txt;
+    return String(txt).replace("🕵️ 닉변 감지", "🕵️ 닉변 감지 [" + roomLabel(nr) + "]");
+}
 
 var PEOPLE = null;         // { "#h:해시": { name: 최초 대화명, last: 최근 대화명, at: 바뀐 시각, hist: [이름…] } }
 var ROOM_PEOPLE = null;    // { 방이름: { "#h:해시": true } } — 그 방에서 말한 적 있는 사람
@@ -1939,7 +1950,7 @@ function response(room, msg, sender, isGroupChat, replier, who) {
 
         // ⑤-0 닉변 감지 — 이 방에서 대화명을 바꾼 사람 (누구나)
         if (text === PREFIX + "닉변감지") {
-            replier.reply(nickWatchText(room));
+            replier.reply(nickViewLabel(room, nickWatchText(nickViewRoom(room))));
             return;
         }
 

@@ -514,6 +514,19 @@ t("조교방에선 안내 안 함", sayAll("철수", "안녕", JO) === "");
 t("다른 방(오토2)도 무반응", sayAll("철수", "안녕", "오토2") === "");
 t("바꾼 뒤엔 안내 안 함", sayAll("임@수(철수)", "바꿨어요", "오토3") === "");
 
+// ── 11. 조교방의 /닉변감지 는 사담방(오토3) 기록을 보여준다 (2026-12-06 사용자: 조교방은 관리 안 해도 된다) ──
+kev("onKakaoMessage", "오토3", { message: KM(61, "닉전사담", "안녕") });
+kev("onKakaoMessage", "오토3", { message: KM(61, "닉후사담", "바꿨어요") });
+kev("onKakaoMessage", JO, { message: KM(62, "닉전조교", "안녕") });
+kev("onKakaoMessage", JO, { message: KM(62, "닉후조교", "바꿨어요") });
+r = say("x", "/닉변감지", JO);
+t("조교방 /닉변감지 → 사담방 기록", r.indexOf("🕵️ 닉변 감지 [오토3사담방]") !== -1 && r.indexOf("닉전사담 → 닉후사담") !== -1, r);
+t("조교방 자기 닉변은 안 보임", r.indexOf("닉전조교") === -1, r);
+r = say("x", "/닉변감지", "오토3");
+t("사담방 /닉변감지 는 그대로 (방 이름 안 붙음)", r.indexOf("닉전사담 → 닉후사담") !== -1 && r.indexOf("[오토3사담방]") === -1, r);
+r = say("x", "/닉변감지", "오토3프프");
+t("프반 /닉변감지 는 프반 기록", r.indexOf("닉전사담") === -1 && r.indexOf("[오토3사담방]") === -1, r);
+
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });
 process.exit(bad ? 1 : 0);

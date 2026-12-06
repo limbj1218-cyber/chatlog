@@ -245,6 +245,10 @@ function kwProfileSkip(name) {
     return false;
 }
 '''
+    # 조교방의 /닉변감지 는 사담방(오토3) 기록을 보여준다 (2026-12-06 사용자) — 본체의 nickViewRoom·nickViewLabel
+    N = '        var txt = kwNickText(room);\n'
+    assert KW.count(N) == 1, 'kwNickText'
+    KW = KW.replace(N, '        var txt = nickViewLabel(room, kwNickText(nickViewRoom(room)));\n')
     # 삭제 감지 알림은 일어난 방이 아니라 오토워커 조교방으로만 보낸다 (2026-12-03 사용자) — 어느 방에서 지웠는지 앞에 붙인다
     A = '    kwSend(event.room, room, "🗑️ " + name + "님이 메시지를 지웠어요\\n" + body);\n'
     assert KW.count(A) == 1, 'kwDeleted 보내기 줄'
