@@ -46,7 +46,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1206-1";
+var BOT_VER = "1206-2";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -1012,7 +1012,7 @@ function addNickHistory(p, newName) {
         p.hist = [p.name];
         if (p.last && p.last !== p.name) p.hist.push(p.last);
     }
-    if (p.hist[p.hist.length - 1] !== newName) p.hist.push(newName);
+    if (p.hist[p.hist.length - 1] !== newName) { nickAddChg(p, p.hist[p.hist.length - 1], newName); p.hist.push(newName); }
     // 첫 이름은 남기고 오래된 중간 이름부터 버린다
     while (p.hist.length > NICK_HIST_MAX) p.hist.splice(1, 1);
 }
@@ -1062,26 +1062,74 @@ function nickChain(p) {
 function nickWatchText(room) {
     loadPeople();
     var inRoom = ROOM_PEOPLE[room] || {};
-    var rows = [], k;
+    var recs = [], k;
     for (k in PEOPLE) {
         if (!PEOPLE.hasOwnProperty(k) || !inRoom[k]) continue;
-        var chain = nickChain(PEOPLE[k]);
-        if (chain.length >= 2) {
-            rows.push({ at: Number(PEOPLE[k].at || 0), text: "• " + chain.join(" → ") });
+        recs.push({ hist: nickChain(PEOPLE[k]), chg: PEOPLE[k].chg, at: PEOPLE[k].at });
+    }
+    var byDay = nickByDayText(recs);
+    if (byDay) return byDay;
+    var seen = 0;
+    for (k in inRoom) if (inRoom.hasOwnProperty(k)) seen++;
+    return "🕵️ 닉변 감지\n아직 대화명을 바꾼 사람이 없어요." +
+        (seen ? "\n(이 방에서 지켜보는 사람 " + seen + "명)"
+              : "\n(아직 아무도 말하지 않았거나, 이 앱이 사람 구분 값을 주지 않습니다)");
+}
+
+// ── /닉변감지 를 날짜별로 (2026-12-06 사용자: 날짜별로 구별해서 — 오토봇3 의 모든 방) ──
+// 대화명이 바뀔 때마다 chg 에 { at, from, to } 를 남기고, 바뀐 날(한국 시간)끼리 묶어 최근 날부터 보여준다.
+// 이 기능 전에 바뀐 이름은 날짜를 모르므로 ① chg 가 없는 사람은 마지막으로 바꾼 날(at)에 전체 이름을,
+// ② chg 가 있는 사람은 날짜 없는 앞부분 이름을 첫 날짜 줄 앞에 붙인다.
+var NICK_CHG_MAX = 20;     // 한 사람당 남겨 둘 바뀐 날짜 기록
+var NICK_DAY_MAX = 40;     // /닉변감지 에 보여줄 줄 수 (날짜 머리글 빼고)
+var NICK_WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+
+function nickAddChg(rec, from, to) {
+    if (!rec.chg) rec.chg = [];
+    rec.chg.push({ at: new Date().getTime(), from: String(from), to: String(to) });
+    while (rec.chg.length > NICK_CHG_MAX) rec.chg.shift();
+}
+
+/** "12/6 (일)" — 한국 시간 */
+function nickDayLabel(ms) {
+    var d = new Date(Number(ms) + 9 * 3600000);
+    return (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + " (" + NICK_WEEK[d.getUTCDay()] + ")";
+}
+
+/** recs: [{ hist: [이름…], chg: [{at, from, to}], at }] → 날짜별 글. 바꾼 사람이 없으면 null */
+function nickByDayText(recs) {
+    var ev = [], people = 0, i, j;
+    for (i = 0; i < recs.length; i++) {
+        var r = recs[i] || {}, hist = r.hist || [], chg = r.chg || [];
+        if (hist.length < 2 && !chg.length) continue;
+        people++;
+        if (!chg.length) { ev.push({ at: Number(r.at || 0), names: hist.slice(0) }); continue; }
+        var pre = [], idx = hist.length - 1 - chg.length;
+        if (idx > 0 && hist[idx] === chg[0].from) pre = hist.slice(0, idx);
+        var cur = null, first = true;
+        for (j = 0; j < chg.length; j++) {
+            var c = chg[j], day = nickDayLabel(c.at);
+            if (cur && cur.day === day && cur.names[cur.names.length - 1] === c.from) {
+                cur.names.push(c.to);
+                cur.at = Number(c.at);
+            } else {
+                cur = { day: day, at: Number(c.at), names: (first ? pre : []).concat([c.from, c.to]) };
+                first = false;
+                ev.push(cur);
+            }
         }
     }
-    if (!rows.length) {
-        var seen = 0;
-        for (k in inRoom) if (inRoom.hasOwnProperty(k)) seen++;
-        return "🕵️ 닉변 감지\n아직 대화명을 바꾼 사람이 없어요." +
-            (seen ? "\n(이 방에서 지켜보는 사람 " + seen + "명)"
-                  : "\n(아직 아무도 말하지 않았거나, 이 앱이 사람 구분 값을 주지 않습니다)");
+    if (!ev.length) return null;
+    ev.sort(function (a, b) { return b.at - a.at; });
+    var lines = [], lastDay = null, shown = 0;
+    for (i = 0; i < ev.length && shown < NICK_DAY_MAX; i++) {
+        var dl = ev[i].day || nickDayLabel(ev[i].at);
+        if (dl !== lastDay) { lines.push((lastDay ? "\n" : "") + "📅 " + dl); lastDay = dl; }
+        lines.push("• " + ev[i].names.join(" → "));
+        shown++;
     }
-    rows.sort(function (a, b) { return b.at - a.at; });
-    var lines = [];
-    for (var i = 0; i < rows.length && i < NICK_LIST_MAX; i++) lines.push(rows[i].text);
-    return "🕵️ 닉변 감지 (" + rows.length + "명)\n" + lines.join("\n") +
-        (rows.length > NICK_LIST_MAX ? "\n… 외 " + (rows.length - NICK_LIST_MAX) + "명" : "");
+    return "🕵️ 닉변 감지 (" + people + "명)\n" + lines.join("\n") +
+        (ev.length > shown ? "\n… 외 " + (ev.length - shown) + "건" : "");
 }
 
 // ═══════════════ 대화 기록 ═══════════════

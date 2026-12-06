@@ -245,6 +245,23 @@ function kwProfileSkip(name) {
     return false;
 }
 '''
+    # /닉변감지 를 날짜별로 (2026-12-06 사용자) — 바뀔 때 날짜를 남기고(nickAddChg) 본체의 nickByDayText 로 보여준다
+    H = '    if (rec.hist[rec.hist.length - 1] !== name) rec.hist.push(name);\n'
+    assert KW.count(H) == 1, 'kwAddHist'
+    KW = KW.replace(H, '    if (rec.hist[rec.hist.length - 1] !== name) { nickAddChg(rec, rec.hist[rec.hist.length - 1], name); rec.hist.push(name); }\n')
+    F = 'function kwNickText(room) {\n'
+    assert KW.count(F) == 1, 'kwNickText 함수'
+    KW = KW.replace(F, 'function kwNickTextOld(room) {   // 오토봇3 은 아래 날짜별 kwNickText 를 쓴다\n')
+    KW += '''
+// ═══════════════ /닉변감지 날짜별 (오토봇3, 2026-12-06) ═══════════════
+function kwNickText(room) {
+    var rd = kwLoad().rooms[room];
+    if (!rd) return null;
+    var recs = [];
+    for (var id in rd.users) if (rd.users.hasOwnProperty(id)) recs.push(rd.users[id]);
+    return nickByDayText(recs) || "🕵️ 닉변 감지\\n아직 대화명을 바꾼 사람이 없어요.";
+}
+'''
     # 조교방의 /닉변감지 는 사담방(오토3) 기록을 보여준다 (2026-12-06 사용자) — 본체의 nickViewRoom·nickViewLabel
     N = '        var txt = kwNickText(room);\n'
     assert KW.count(N) == 1, 'kwNickText'

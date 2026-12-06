@@ -524,6 +524,21 @@ t("조교방 /닉변감지 → 사담방 기록", r.indexOf("🕵️ 닉변 감�
 t("조교방 자기 닉변은 안 보임", r.indexOf("닉전조교") === -1, r);
 r = say("x", "/닉변감지", "오토3");
 t("사담방 /닉변감지 는 그대로 (방 이름 안 붙음)", r.indexOf("닉전사담 → 닉후사담") !== -1 && r.indexOf("[오토3사담방]") === -1, r);
+// 날짜별로 묶는다 (2026-12-06 사용자) — 오늘 바꾼 것은 오늘 날짜 아래, 이틀 전에 바꾼 것은 그 날짜 아래
+const dayLabel = (ms) => { const d = new RealDate(ms + 9 * 3600000); return (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + " (" + "일월화수목금토"[d.getUTCDay()] + ")"; };
+const sh0 = shift, nowMs = Date.now(), dToday = dayLabel(nowMs), ago2 = dayLabel(nowMs - 2 * 86400000);
+shift = sh0 - 2 * 86400000;
+kev("onKakaoMessage", "오토3", { message: KM(63, "옛날이름", "안녕") });
+kev("onKakaoMessage", "오토3", { message: KM(63, "그저께이름", "바꿈") });
+kev("onKakaoMessage", "오토3", { message: KM(63, "그저께이름2", "또 바꿈") });
+shift = sh0;
+kev("onKakaoMessage", "오토3", { message: KM(63, "오늘이름", "오늘 또") });
+r = say("x", "/닉변감지", JO);
+t("날짜 머리글 (오늘·그저께)", r.indexOf("📅 " + dToday) !== -1 && r.indexOf("📅 " + ago2) !== -1, r);
+t("오늘 날짜가 위", r.indexOf("📅 " + dToday) < r.indexOf("📅 " + ago2), r);
+t("같은 날 여러 번은 한 줄로", r.indexOf("• 옛날이름 → 그저께이름 → 그저께이름2") !== -1, r);
+t("오늘 바꾼 것은 오늘 아래", r.indexOf("• 그저께이름2 → 오늘이름") > r.indexOf("📅 " + dToday) && r.indexOf("• 그저께이름2 → 오늘이름") < r.indexOf("📅 " + ago2), r);
+t("사람 수는 사람 기준 (2명)", r.indexOf("닉변 감지 [오토3사담방] (2명)") !== -1, r);
 r = say("x", "/닉변감지", "오토3프프");
 t("프반 /닉변감지 는 프반 기록", r.indexOf("닉전사담") === -1 && r.indexOf("[오토3사담방]") === -1, r);
 
