@@ -46,7 +46,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "토마토봇";
-var BOT_VER = "1206-1";
+var BOT_VER = "1207-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["토마토"];
@@ -315,6 +315,10 @@ var FONDUE_TRIES = 2;
 // false 면 카앙부적·/카앙·문구 외치기에 반응하지 않고, 이미 가진 부적도 재련에 쓰이지 않는다(데이터는 그대로 남음).
 // 다시 켜려면 true 로 바꾸고 BOT_VER 를 올린 뒤 /토마토업데이트
 var FONDUE_ON = false;
+// 재련 기능 켜기/끄기 (2026-12-07 사용자: 토마토봇에서 제련 기능 꺼줘).
+// false 면 재련가즈아·수리 문구·/랭킹·/확률·/확률업·/초기화·/삭제·/지정_·/초기화_·/전부_ 에 반응하지 않는다(재련 기록은 그대로 남음).
+// 다른 기능(등록·알림·로또·탐지·경험치·카드·클로드 등)은 그대로. 다시 켜려면 true 로 바꾸고 BOT_VER 를 올린 뒤 /토마토업데이트
+var REFINE_ON = false;
 
 /** 이 방의 카앙부적 확률 (%) */
 function fondueRate(room) {
@@ -1260,6 +1264,8 @@ var MANUAL_TEXT = [
 ].join("\n");
 // 카앙부적을 끈 동안엔 메뉴얼에서도 뺀다
 if (!FONDUE_ON) MANUAL_TEXT = MANUAL_TEXT.replace(/🧿 카앙부적[\s\S]*?\n\n/, "");
+// 재련을 끈 동안엔 재련·파괴 안내도 뺀다
+if (!REFINE_ON) MANUAL_TEXT = MANUAL_TEXT.replace(/⚔️ 재련[\s\S]*?\n\n/, "").replace(/🛠️ 파괴됐을 때[\s\S]*?\n\n/, "");
 
 // ═══════════════ 클로드 답변 (2026-11-12) ═══════════════
 // ".질문" → 클로드가 답한다. 관리자가 ".." 치면 켜고 "..." 치면 끈다 (방별, 처음엔 꺼져 있다).
@@ -2875,8 +2881,8 @@ function response(room, msg, sender, isGroupChat, replier, who) {
 
         // ── 확률업 이벤트 (관리자) — "/확률업 20" 뒤 그 관리자의 "몇 시까지?" 답도 여기서. 끝났으면 한 번 알린다 ──
         var boostNow = new Date().getTime();
-        if (boostExpired(room, boostNow)) replier.reply("재련이벤트가 종료되었습니다");
-        var boostReply = handleBoost(room, raw, sender, boostNow);
+        if (REFINE_ON && boostExpired(room, boostNow)) replier.reply("재련이벤트가 종료되었습니다");
+        var boostReply = REFINE_ON ? handleBoost(room, raw, sender, boostNow) : null;
         if (boostReply !== null) return replier.reply(boostReply);
 
         // ── 로또 번호 추천 (누구나) — "/로또" 뒤 그 사람의 숫자 답도 여기서 ──
@@ -2893,15 +2899,15 @@ function response(room, msg, sender, isGroupChat, replier, who) {
         if (alarmReply !== null) return replier.reply(alarmReply);
 
         // ── 재련값 지정 (관리자) ──
-        var setReply = handleSetLevel(room, raw, sender);
+        var setReply = REFINE_ON ? handleSetLevel(room, raw, sender) : null;
         if (setReply !== null) return replier.reply(setReply);
 
         // ── 한 사람 재련 기록 지우기 (관리자) ──
-        var resetReply = handleResetUser(room, raw, sender);
+        var resetReply = REFINE_ON ? handleResetUser(room, raw, sender) : null;
         if (resetReply !== null) return replier.reply(resetReply);
 
         // ── 방 전체 재련값 일괄 지정 (관리자) ──
-        var allReply = handleSetAll(room, raw, sender);
+        var allReply = REFINE_ON ? handleSetAll(room, raw, sender) : null;
         if (allReply !== null) return replier.reply(allReply);
 
         // ── 거짓말 탐지기 (누구나) ──
@@ -2937,6 +2943,10 @@ function response(room, msg, sender, isGroupChat, replier, who) {
         // ── 카앙부적 (누구나, 2026-12-03) ──
         var fondueReply = handleFondue(room, sender, uKey, uName, raw, today);
         if (fondueReply !== null) return replier.reply(fondueReply);
+
+        // ── 재련을 끈 동안 (REFINE_ON) — 아래 재련가즈아·수리 문구·/랭킹·/확률·/초기화·/삭제 가 하나도 맞지 않게 비운다.
+        //    등록 명령어·카드 응답은 raw 로 보므로 그대로 동작한다 ──
+        if (!REFINE_ON) msg = "";
 
         // 앞에 "/" 를 붙여 치는 사람도 있어서 /재련가즈아·/제련가즈아 도 받는다 (2026-11-13 사용자 요청)
         if (msg === "/재련가즈아" || msg === "/제련가즈아") msg = msg.substring(1);

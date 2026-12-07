@@ -15,7 +15,9 @@ fs.rmSync(PROJ, { recursive: true, force: true });
 fs.mkdirSync(path.join(PROJ, "data"), { recursive: true });
 fs.writeFileSync(path.join(PROJ, "package.json"), '{"type":"module"}');
 fs.copyFileSync(path.join(SRC, KIND + "봇로더.js"), path.join(PROJ, "main.js"));
-const BODY = fs.readFileSync(path.join(SRC, KIND + "봇.js"), "utf8");
+const BODY_REAL = fs.readFileSync(path.join(SRC, KIND + "봇.js"), "utf8");
+// 토마토봇은 2026-12-07 재련을 꺼 두었다(REFINE_ON = false) — 아래 시험은 켠 본체로 돌리고, 끈 상태는 맨 끝 "9." 에서 본다
+const BODY = KIND === "토마토" ? BODY_REAL.replace("var REFINE_ON = false;", "var REFINE_ON = true;") : BODY_REAL;
 
 let ok = 0, bad = 0;
 function t(n, c, i) { if (c) ok++; else { bad++; console.log("FAIL", n, i === undefined ? "" : JSON.stringify(i)); } }
@@ -249,7 +251,17 @@ if (KIND === "루나") {
 }
 
 // ── 2-6b. 퐁듀부적 (루나봇만, 2026-12-03) — 외치면 10% 로 부적, 하루 2번 시도, 다음 재련 100% 성공 ──
+// 2026-12-07 사용자 요청으로 꺼 두었다 (FONDUE_ON = false). 다시 켜면 아래 if (false) 를 KIND === "루나" 로 되돌릴 것
 if (KIND === "루나") {
+    t("퐁듀부적: 꺼짐 — 반응 없음", say("다은", "퐁듀부적", "HD") === "" && say("다은", "/퐁듀부적", "HD") === "" &&
+        say("다은", "퐁듀는 잘생겼다", "HD") === "" && say("철수", "/퐁듀", "H1") === "" && say("후파", "/퐁듀 20", "HX") === "");
+    r = say("x", "/메뉴얼", "HX");
+    t("퐁듀부적: 꺼짐 — 메뉴얼에서 빠짐", r.indexOf("퐁듀부적") === -1 && r.indexOf("/퐁듀") === -1 && r.indexOf("수리하면 오늘 재련 기회 +1 🎁\n\n📝") !== -1, r);
+    r = say("후파", "/초기화", "HX");
+    t("퐁듀부적: 꺼짐 — /초기화 문구", r.indexOf("재련 횟수가 초기화") !== -1 && r.indexOf("퐁듀") === -1, r);
+    t("퐁듀부적: 꺼져도 등록 거절", say("x", "/등록 퐁듀부적 놀자", "HX").indexOf("등록할 수 없습니다") !== -1);
+}
+if (false) {
     say("다은", "안녕", "HD");
     Math.random = () => 0;
     r = say("다은", "퐁듀부적", "HD");
@@ -336,7 +348,8 @@ if (KIND === "루나") {
     globalThis.Date = RealDateF;
     t("퐁듀부적: 다음 날 다시 2번", r.indexOf("남은 시도 2번") !== -1, r);
     Math.random = () => 0;
-} else {
+}
+if (KIND !== "루나") {
     t("퐁듀부적: 루나봇에만", say("x", "퐁듀부적", "HX") === "" && say("후파", "/퐁듀 20", "HX") === "" && say("후파", "/퐁듀", "HX") === "");
 }
 // ── 2-6c. 카앙부적 (토마토봇만, 2026-12-03 — 퐁듀부적과 같고 문구만 카앙, "퐁듀는" 같은 문구는 없음) ──
@@ -622,6 +635,31 @@ t("이상한 이벤트도 안 터짐", !threw);
         rk = say("날개구름", "재련가즈아", "T3");
         t("하늘 랭킹: 이어서 재련 (8 → 9)", rk.indexOf("8 → 9") !== -1, rk);
     }
+}
+
+// ── 9. 토마토봇 재련 끄기 (2026-12-07 사용자: 토마토봇에서 제련 기능 꺼줘) — 진짜 본체(REFINE_ON = false)로 새로 띄워 본다 ──
+if (KIND === "토마토") {
+    const PJ9 = path.join(HERE, "proj-refine-off");
+    fs.cpSync(PROJ, PJ9, { recursive: true });
+    fs.writeFileSync(path.join(PJ9, KEY + "_body.js"), BODY_REAL);
+    remoteBody = BODY_REAL;
+    globalThis.Projects = { getSelf: () => ({ directory: dirObj(PJ9.replace(/\\/g, "/")), getDataDirectory: () => dirObj(path.join(PJ9, "data").replace(/\\/g, "/")) }) };
+    main = await import(pathToFileURL(path.join(PJ9, "main.js")).href);
+    await flush(); await flush();
+    say("영희", "안녕", "R1");
+    for (const w of ["재련가즈아", "제련가즈아", "/재련가즈아", "/랭킹", "/확률", "/확률업", "/확률업 20 23시"]) {
+        t("재련 꺼짐 — 무반응: " + w, say("영희", w, "R1") === "" && say("후파", w, "HX") === "");
+    }
+    for (const w of ["/초기화", "/삭제", "/지정_영희_5", "/초기화_영희", "/전부_3"]) {
+        t("재련 꺼짐 — 관리자 명령도 무반응: " + w, say("후파", w, "HX") === "");
+    }
+    r = say("x", "/메뉴얼", "HX");
+    t("재련 꺼짐 — 메뉴얼에서 재련·파괴 안내 빠짐", r.indexOf("재련가즈아") === -1 && r.indexOf("파괴") === -1 && r.indexOf("/랭킹") === -1 && r.indexOf("📝 명령어 등록") !== -1, r);
+    t("재련 꺼짐 — 다른 기능은 그대로 (/로또 3)", say("영희", "/로또 3", "R1").split("\n").length >= 3);
+    r = say("영희", "/등록 모여 8시에 모여요", "R1"); const r2 = say("철수", "모여", "R1");
+    t("재련 꺼짐 — 등록은 그대로", r.indexOf("등록") !== -1 && r2.indexOf("8시에 모여요") !== -1, [r, r2]);
+    t("재련 꺼짐 — 재련 명령어는 여전히 등록 거절", say("영희", "/등록 재련가즈아 놀자", "R1").indexOf("등록할 수 없습니다") !== -1);
+    t("재련 꺼짐 — 재련 기록은 남음", Object.keys(JSON.parse(fs.readFileSync(path.join(PJ9, "data", DBFILE), "utf8")).userData || {}).length > 0);
 }
 
 console.log(ok + " 통과, " + bad + " 실패");
