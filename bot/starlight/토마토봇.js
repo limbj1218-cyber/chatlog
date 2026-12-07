@@ -47,7 +47,7 @@
  */
 export default function tomatoBody(__ROOMS__, __ADMINS__, __PLAT__) {
 var scriptName = "토마토봇";
-var BOT_VER = "1207-1s9";
+var BOT_VER = "1207-2s9";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["토마토"];
@@ -774,10 +774,71 @@ var FIXED_REPLIES = {
     // 이 방에 고정 응답이 필요하면 "말": "대답" 으로 한 줄씩 넣는다.
 };
 
+// 고정 사진 응답 (2026-12-07 사용자: 토마토 방에서도 물슈노스킬을 루나 방처럼 — 루나봇의 것을 그대로 옮겼다).
+// 사진은 폰의 FIXED_MEDIA_DIR(Download 폴더)에 그 이름으로 넣어 둔다. StarLight 판에서만 보낼 수 있다
+// (메신저봇R 엔 사진 보내기가 없어 아무 말도 안 한다). 같은 이름은 /등록_ 으로 못 넣는다.
+// 값이 목록이면 한 번에 묶어 보낸다(카톡 공유 한 번). 보내는 동안 같은 방에서 또 치면 무시한다.
+// 루나 방의 "퐁듀는" 은 루나 전용이라 넣지 않는다.
+var FIXED_MEDIA_ROOMS = ["토마토"];
+var FIXED_MEDIA_DIR = "/sdcard/Download";
+var FIXED_MEDIA = {
+    "물슈노스킬": mediaSeries("물슈", 1, 12, ".jpg")      // 물슈1.jpg ~ 물슈12.jpg
+};
+var mediaLast = "";      // 마지막 사진 보내기 결과
+var mediaBusy = {};      // 방 → 여러 장 보내는 중이면 true
+
+/** "물슈", 1, 12, ".jpg" → ["물슈1.jpg", …, "물슈12.jpg"] */
+function mediaSeries(head, from, to, tail) {
+    var out = [];
+    for (var i = from; i <= to; i++) out.push(head + i + tail);
+    return out;
+}
+
+/** 고정 사진 응답 — 보냈으면(보내려 했으면) true */
+function handleFixedMedia(room, raw, replier) {
+    if (FIXED_MEDIA_ROOMS.indexOf(room) === -1 || !FIXED_MEDIA.hasOwnProperty(raw)) return false;
+    var files = FIXED_MEDIA[raw];
+    if (typeof files === "string") files = [files];
+    if (!replier || typeof replier.sendMedia !== "function") { mediaLast = "이 앱에선 사진을 못 보내요"; return true; }
+    var many = files.length > 1;                   // 여러 장일 때만 "보내는 중" 잠금 (한 장짜리는 칠 때마다 보낸다)
+    if (many && mediaBusy[room]) return true;      // 아직 앞의 사진들을 보내는 중
+    if (many) mediaBusy[room] = true;
+    var label = many ? raw + " 사진 " + files.length + "장" : files[0];
+    var paths = [];
+    for (var i = 0; i < files.length; i++) paths.push(FIXED_MEDIA_DIR + "/" + files[i]);
+
+    function fail(e) {
+        mediaBusy[room] = false;
+        mediaLast = label + " 실패 — " + e;
+        try { replier.reply("⚠️ " + (many ? label + "을" : files[0] + " 를") + " 못 보냈어요. 폰 Download 폴더에 그 이름으로 있는지 봐 주세요."); } catch (e2) {}
+    }
+    var p;
+    try { p = replier.sendMedia(many ? paths : paths[0]); } catch (e) { fail(e); return true; }
+    mediaLast = label + " 보내는 중";
+    if (p && typeof p.then === "function") {
+        p.then(function (r) {
+            var err = r && r.error ? String(r.error) : "";
+            var bad = r && r.failed ? Number(r.failed) : 0;
+            if (err && !(r && r.sent > 0)) { fail(err); return; }
+            mediaBusy[room] = false;
+            if (bad > 0) {
+                mediaLast = label + " 중 " + bad + "장 실패";
+                try { replier.reply("⚠️ " + label + " 중 " + bad + "장을 못 보냈어요. 폰 Download 폴더의 파일 이름을 봐 주세요."); } catch (e2) {}
+            } else {
+                mediaLast = label + " 보냄 ✅";
+            }
+        }, fail);
+    } else {
+        mediaBusy[room] = false;
+    }
+    return true;
+}
+
 function isReserved(trigger) {
     var t = trigger.toLowerCase();
     if (RESERVED.indexOf(t) !== -1) return true;
     if (typeof FIXED_REPLIES !== "undefined" && FIXED_REPLIES.hasOwnProperty(trigger)) return true;
+    if (typeof FIXED_MEDIA !== "undefined" && FIXED_MEDIA.hasOwnProperty(trigger)) return true;
     if (t.indexOf("/등록") === 0 || t.indexOf("/삭제") === 0 || t.indexOf("/탐지") === 0 || t.indexOf("/지정") === 0 || t.indexOf("/조용히해") === 0 || t.indexOf("/로또") === 0 || t.indexOf("/확률업") === 0 || t.indexOf("/초기화") === 0 || t.indexOf("/전부") === 0 || t.indexOf("/경험치") === 0 || t === "/메뉴얼" || t === "/매뉴얼"
         || t.charAt(0) === "." || t.indexOf("/클로드") === 0 || t === "/닉변감지" || t.indexOf("/카드") === 0
         || t.indexOf("/알림") === 0 || t.indexOf("/고정알림") === 0 || t === "닉네임" || t === "/닉네임" || t.indexOf("전생") === 0 || t.indexOf("/전생") === 0) return true;
@@ -3033,6 +3094,7 @@ function response(room, msg, sender, isGroupChat, replier, who) {
 
         // ── 고정 응답 (코드에 있는 것 — 등록분보다 먼저) ──
         if (FIXED_REPLIES.hasOwnProperty(raw)) return replier.reply(FIXED_REPLIES[raw]);
+        if (handleFixedMedia(room, raw, replier)) return;
 
         // ── 등록된 명령어 응답 (메시지 전체가 일치할 때) ──
         var rc = custom[room];

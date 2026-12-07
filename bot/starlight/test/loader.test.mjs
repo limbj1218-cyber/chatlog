@@ -101,10 +101,12 @@ if (KIND === "루나") {
     mediaResult = {};
     r = say("x", "/등록 퐁듀는 아무말", "HX");
     t("사진 이름은 등록 거절", r.indexOf("봇이 이미 쓰는 말이라 등록할 수 없습니다") !== -1, r);
+}
+if (KIND === "루나" || KIND === "토마토") {   // 물슈노스킬 — 토마토 방도 (2026-12-07)
     // 여러 장을 한 번에 묶어서 (물슈노스킬 → 물슈1~12.jpg, 2026-11-17) — sendMedia 에 경로 목록 하나
     const want = []; for (let i = 1; i <= 12; i++) want.push("/sdcard/Download/물슈" + i + ".jpg");
     let calls = [], res = {}, hold = null;
-    const rm = room("루나");
+    const rm = room(KIND);
     rm.sendMedia = (p) => { calls.push(p); return hold ? hold.p : Promise.resolve(res); };
     const sayM = () => { sent = []; main.onMessage({ room: rm, message: "물슈노스킬", sender: { name: "x", id: null } }); };
     sayM(); await flush();
