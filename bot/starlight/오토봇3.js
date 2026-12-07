@@ -49,7 +49,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1207-5s11";
+var BOT_VER = "1207-7s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -2739,7 +2739,7 @@ function kwStatusExtraProfile(room) {
     return "프로필 안내 사진: " + kwPhotoPath() + " (이 방 마지막 보내기: " + (kwPhotoLast[room] || "아직 없음") + ")\n" +
         "마지막 입장: " + (kwJoinLog[room] || "봇이 켜진 뒤 아직 없음") +
         (NICK_RULE_ROOMS.indexOf(room) !== -1 ? "\n말할 때 오픈프로필 안내: " + (kwOn(room, "profile") ? "켜짐" : "꺼짐") + " (마지막: " + (kwNagLast[room] || "아직 없음") + ")" +
-        "\n정각 호출 (" + KW_HOUR_FROM + "~" + KW_HOUR_TO + "시): " + (kwOn(room, "hour") ? "켜짐" : "꺼짐") + " (마지막: " + (kwHourLast[room] || "아직 없음") + ")" : "");
+        "\n정각 호출 (" + KW_HOURS.join("·") + "시): " + (kwOn(room, "hour") ? "켜짐" : "꺼짐") + " (마지막: " + (kwHourLast[room] || "아직 없음") + ")" : "");
 }
 
 // ═══════════════ 오픈프로필 안내에서 뺄 사람 (오토봇3, 2026-12-05) ═══════════════
@@ -2812,12 +2812,13 @@ function kwOpenNag(kroom, room, sender, id, name, text) {
 
 // ═══════════════ 매시 정각 호출 (오토봇3, 2026-12-07 사용자) ═══════════════
 // 오토3·오토3프프에서 오픈프로필(16)이거나 대화명이 양식(nickRuleOk)에 안 맞는 사람을 매시 정각에 "@대화명 " 으로 불러
-// 바꿔 달라고 한다. 아침 9시 ~ 밤 10시 정각만(KW_HOUR_FROM~KW_HOUR_TO, 한국 시간). 제외되는 사람(NICK_RULE_SKIP)은 부르지 않는다.
+// 바꿔 달라고 한다. 하루 네 번 — 아침 9시·오후 1시·저녁 6시·밤 10시 정각(KW_HOURS, 한국 시간, 2026-12-07 사용자 — 처음엔 9~22시 매시였다).
+// 제외되는 사람(NICK_RULE_SKIP)은 부르지 않는다.
 // 사람은 카톡 DB 멤버 목록(지금 방에 있는 사람)에서 찾으므로 봇이 켜진 뒤 그 방에서 카톡 DB 이벤트가 한 번은 와야 한다(kwRooms).
 // 정각에서 KW_HOUR_LATE 분 넘게 늦으면(폰이 잠들었던 때) 그 시각은 건너뛴다. 본체의 시계가 kwHourTick 을 부른다.
 // /감지 정각 끄기·켜기 (관리자)로 방마다 끈다. 보낸 시각은 감지 기록 파일의 hourNag = { 방: "2026-12-07 15" } (다시 불러와도 두 번 안 보냄)
 KW_KINDS["정각"] = "hour";
-var KW_HOUR_FROM = 9, KW_HOUR_TO = 22, KW_HOUR_LATE = 10;
+var KW_HOURS = [9, 13, 18, 22], KW_HOUR_LATE = 10;
 var kwHourLast = {};    // { 방: "12/7 오후 3:00 — 오픈프로필 1명 · 닉네임 2명 부름 ✅" } (/감지 에 보인다)
 
 function kwHourKey(now) {
@@ -2901,7 +2902,7 @@ function kwCountText(tg) {
 
 function kwHourTick(now) {
     var k = kwHourKey(now);
-    if (k.h < KW_HOUR_FROM || k.h > KW_HOUR_TO || k.m >= KW_HOUR_LATE) return;
+    if (KW_HOURS.indexOf(k.h) === -1 || k.m >= KW_HOUR_LATE) return;
     var st = kwLoad();
     if (!st.hourNag) st.hourNag = {};
     for (var i = 0; i < NICK_RULE_ROOMS.length; i++) {
@@ -2935,18 +2936,30 @@ function kwCallNow() {
     var now = new Date().getTime();
     if (now - kwCallAt < KW_CALL_COOL_SEC * 1000) return "⏳ 방금 불렀어요. 1분 뒤에 다시 쳐 주세요.";
     kwCallAt = now;
-    var lines = ["📣 단속 시작 — 한 명씩 차례로 불러요"];
+    // 조교방에는 방마다 닉네임 양식·프로필을 따로 나눈 명단을 보여준다 (2026-12-07 사용자). 두 방에 보내는 말은 그대로
+    var lines = ["📣 단속 — 한 명씩 차례로 불러요"];
     for (var i = 0; i < NICK_RULE_ROOMS.length; i++) {
         var room = NICK_RULE_ROOMS[i], label = roomLabel(room), tg = null;
-        try { tg = kwHourTargets(room); } catch (e) { lines.push("· " + label + ": 멤버 목록 오류 ❌"); continue; }
-        if (!tg) { lines.push("· " + label + ": 이 방 카톡 DB 를 아직 몰라요 (봇이 켜진 뒤 그 방에서 말이 한 번은 오가야 해요)"); continue; }
-        if (!tg.people.length) { lines.push("· " + label + ": 부를 사람 없음"); continue; }
+        lines.push("");
+        try { tg = kwHourTargets(room); } catch (e) { lines.push("[" + label + "] 멤버 목록 오류 ❌"); continue; }
+        if (!tg) { lines.push("[" + label + "] 이 방 카톡 DB 를 아직 몰라요 (봇이 켜진 뒤 그 방에서 말이 한 번은 오가야 해요)"); continue; }
+        if (!tg.people.length) { lines.push("[" + label + "] 부를 사람 없음 ✅"); continue; }
         var started = kwCallSeq(room, tg, null, null);
         // 단속한 그 시간엔 정각 호출이 또 부르지 않는다 (2026-12-07 사용자: 한 번만)
         if (started) { var hs = kwLoad(); if (!hs.hourNag) hs.hourNag = {}; hs.hourNag[room] = kwHourKey(now).key; kwSave(); }
-        lines.push("· " + label + ": " + kwCountText(tg) + (started ? (tg.people.length > KW_CALL_MAX ? " (이번엔 " + KW_CALL_MAX + "명까지)" : "") : " — 이미 부르는 중이에요"));
+        lines.push("[" + label + "] " + tg.people.length + "명" + (started ? (tg.people.length > KW_CALL_MAX ? " (이번엔 " + KW_CALL_MAX + "명까지 불러요)" : "") : " — 이미 부르는 중이라 이번엔 안 불러요"));
+        lines.push(kwCallList("✏️ 닉네임 양식", tg.people, "nick"));
+        lines.push(kwCallList("🪪 프로필 (오픈프로필)", tg.people, "open"));
     }
     return lines.join("\n");
+}
+
+/** 명단 한 갈래 — "✏️ 닉네임 양식 2명\n· 영희\n· 박@지" (없으면 "✏️ 닉네임 양식 없음") */
+function kwCallList(title, people, kind) {
+    var names = [];
+    for (var i = 0; i < people.length; i++) if (people[i][kind]) names.push("· " + people[i].name);
+    if (!names.length) return title + " 없음";
+    return title + " " + names.length + "명\n" + names.join("\n");
 }
 
 // ═══════════════ /닉변감지 날짜별 (오토봇3, 2026-12-06) ═══════════════

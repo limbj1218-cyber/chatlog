@@ -651,7 +651,7 @@ await cafeStep();
 t("다시 새 카페 목록이면 경고 사라짐", say("x", "/카페", JO).indexOf("⚠️") === -1);
 t("기준 글번호는 폰 파일에", JSON.parse(fs.readFileSync(path.join(PROJ, "data", "카페상태.json"), "utf8")).lastId === 10);
 
-// ── 13. 매시 정각 호출 — 오픈프로필(16)·닉네임 양식 안 맞는 사람을 9~22시 정각에 @ 로 부른다 (2026-12-07) ──
+// ── 13. 정각 호출 — 오픈프로필(16)·닉네임 양식 안 맞는 사람을 9·13·18·22시 정각에 부른다 (2026-12-07) ──
 say("후파", "/감지 정각 켜기", "오토3"); say("후파", "/감지 정각 켜기", "오토3프프");
 const KMEM = (id, name, pt, extra) => Object.assign(KU(id, name), { profileType: pt }, extra || {});
 const HR = (rn, list) => Object.assign(kroom(rn), { getMembers: () => jl(list) });
@@ -673,23 +673,25 @@ const PP = ["오토3프프|영희프님, 닉네임을 양식에 맞게 바꿔 �
 const only = (r, rn) => r.filter((x) => x.indexOf(rn + "|") === 0);
 r = await hourAt(10, "08:59");
 t("정각 호출: 9시 전엔 안 부름", r.length === 0, r);
-r = await hourAt(10, "11:00");
+r = await hourAt(10, "13:00");
 t("정각 호출: 오토3 — 한 사람씩 차례로, 한 사람에 한 통", JSON.stringify(only(r, "오토3")) === JSON.stringify(P3), r);
 t("정각 호출: 오토3프프 — 한 사람", JSON.stringify(only(r, "오토3프프")) === JSON.stringify(PP), r);
 t("정각 호출: 모두 \"대화명님, \" 으로 시작 · @ 없음 · 머리글 없음", sent.length === 4 && sent.every((x) => /^[^|]+\|[^@|][^|]*님, /.test(x)), sent);
 t("정각 호출: 조교방은 안 부름", only(r, JO).length === 0, r);
 t("정각 호출: 제외 사람·봇 자신·양식 맞는 사람은 안 부름", !/\|(\[조교\]|주원|개발남|버터봇|오토봇|이@현|최@민)/.test(r.join("\n")), r);
-t("정각 호출: 같은 시각엔 한 번만", (await hourAt(10, "11:05")).length === 0);
-t("정각 호출: 정각에서 10분 넘게 늦으면 건너뜀", (await hourAt(10, "12:10")).length === 0);
-t("정각 호출: 오후 1시", (await hourAt(10, "13:00")).length === 4);
+t("정각 호출: 같은 시각엔 한 번만", (await hourAt(10, "13:05")).length === 0);
+t("정각 호출: 9·13·18·22시 말고는 안 부름 (오전 11시)", (await hourAt(10, "11:00")).length === 0);
+t("정각 호출: 정각에서 10분 넘게 늦으면 건너뜀", (await hourAt(10, "18:10")).length === 0);
+t("정각 호출: 오후 2시엔 안 부름", (await hourAt(10, "14:00")).length === 0);
+t("정각 호출: 저녁 6시 (다음 날)", (await hourAt(11, "18:00")).length === 4);
 t("정각 호출: 밤 10시까지", (await hourAt(10, "22:00")).length === 4);
 t("정각 호출: 밤 11시엔 안 부름", (await hourAt(10, "23:00")).length === 0);
 r = say("x", "/감지", "오토3");
-t("정각 호출: /감지 에 마지막", r.indexOf("정각 호출 (9~22시): 켜짐 (마지막: ") !== -1 && r.indexOf("오픈프로필 2명 · 닉네임 2명 부름 ✅") !== -1, r);
+t("정각 호출: /감지 에 마지막", r.indexOf("정각 호출 (9·13·18·22시): 켜짐 (마지막: ") !== -1 && r.indexOf("오픈프로필 2명 · 닉네임 2명 부름 ✅") !== -1, r);
 say("후파", "/감지 정각 끄기", "오토3");
 r = await hourAt(11, "09:00");
 t("정각 호출: 끄면 그 방만 안 부름", r.length === 1 && r[0].indexOf("오토3프프|") === 0, r);
-t("정각 호출: /감지 에 꺼짐", say("x", "/감지", "오토3").indexOf("정각 호출 (9~22시): 꺼짐") !== -1);
+t("정각 호출: /감지 에 꺼짐", say("x", "/감지", "오토3").indexOf("정각 호출 (9·13·18·22시): 꺼짐") !== -1);
 say("후파", "/감지 정각 켜기", "오토3");
 t("정각 호출: 보낸 시각은 폰 파일에", JSON.parse(fs.readFileSync(path.join(PROJ, "data", "auto3_kakao.json"), "utf8")).hourNag["오토3프프"] !== undefined);
 // 조교방 /단속 → 지금 바로 (시간대·정각 끄기 상관없이), 한 사람씩
@@ -698,22 +700,24 @@ say("후파", "/감지 정각 끄기", "오토3");
 sent = [];
 r = sayAll("x", "/단속", JO);
 await flush(); await flush();
-t("/단속: 조교방에 답", r.indexOf(JO + "|📣 단속 시작 — 한 명씩 차례로 불러요\n· 오토3사담방: 오픈프로필 2명 · 닉네임 2명\n· 오토3프반: 오픈프로필 0명 · 닉네임 1명") !== -1, r);
+t("/단속: 조교방에 방마다 닉네임 양식·프로필 명단", r.indexOf(JO + "|📣 단속 — 한 명씩 차례로 불러요\n\n" +
+    "[오토3사담방] 3명\n✏️ 닉네임 양식 2명\n· 영희\n· 박@지\n🪪 프로필 (오픈프로필) 2명\n· 김@수(철수)\n· 박@지\n\n" +
+    "[오토3프반] 1명\n✏️ 닉네임 양식 1명\n· 영희프\n🪪 프로필 (오픈프로필) 없음") !== -1, r);
 t("/단속: 오토3·오토3프프 에서 한 사람씩", JSON.stringify(only(sent, "오토3")) === JSON.stringify(P3) && JSON.stringify(only(sent, "오토3프프")) === JSON.stringify(PP), sent);
 t("/단속: 1분에 한 번", sayAll("x", "/단속", JO).indexOf("1분 뒤에") !== -1);
 t("/단속: 오토3 에서 치면 무반응", say("x", "/단속", "오토3").indexOf("단속") === -1);
 say("후파", "/감지 정각 켜기", "오토3");
 // /단속 한 그 시간엔 정각 호출이 또 부르지 않는다 (2026-12-07 사용자: 한 번만)
-setNow(kstAt(12, "14:05"));
+setNow(kstAt(12, "13:05"));
 sent = [];
 sayAll("x", "/단속", JO);
 await flush(); await flush();
 t("/단속 → 부름 (한 사람에 한 통)", only(sent, "오토3").length === 3, sent);
-t("/단속 한 시간엔 정각 호출 안 함", (await hourAt(12, "14:08")).length === 0);
-t("다음 정각엔 다시 부름", (await hourAt(12, "15:00")).length === 4);
+t("/단속 한 시간엔 정각 호출 안 함", (await hourAt(12, "13:08")).length === 0);
+t("다음 정각엔 다시 부름", (await hourAt(12, "18:00")).length === 4);
 const selfRoom = HR("오토3", [KMEM(120, "봇계정", 16), KMEM(91, "영희", 1), KMEM(91, "영희", 1), KMEM(91, "영희 바뀜", 1)]);   // 같은 사람이 목록에 여러 번
 main.onKakaoMessage({ room: selfRoom, message: KMP(91, "영희", "안녕", 1) });
-r = await hourAt(12, "16:00");
+r = await hourAt(12, "22:00");
 t("정각 호출: 봇 자신은 안 부름 · 같은 사람은 한 번만", only(r, "오토3").length === 1 && r.join("\n").indexOf("봇계정님") === -1, r);
 
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
