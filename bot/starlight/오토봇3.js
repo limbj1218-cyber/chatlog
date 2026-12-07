@@ -49,7 +49,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1207-7s11";
+var BOT_VER = "1207-8s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -2864,8 +2864,8 @@ var kwCallBusy = {};       // { 방: 시작 ms } 부르는 중 (같은 방에서
 var KW_NICK_GUIDE = "\n닉네임 양식 : " + NICK_RULE_EXAMPLE + "\n· 본명 가운데 글자를 @ 로\n· ( ) 안에는 디하클 닉네임";
 // 프로필이 안 맞으면 프로필 얘기만, 닉네임이 안 맞으면 닉네임 얘기만 (2026-12-07 사용자).
 // 한 사람은 한 번에 한 통만 — 둘 다 안 맞으면 한 통에 둘 다 담는다 (2026-12-07 사용자: 무조건 한 번씩만)
-// 운영방침상 추방될 수 있다는 말을 붙인다 (2026-12-07 사용자)
-var KW_KICK_WARN = "\n⚠️ 운영방침상 바꾸지 않으시면 추방 처리될 수 있어요.";
+// 운영방침상 나갔다가 다시 들어와야 할 수 있다는 말을 붙인다 (2026-12-07 사용자 — 처음엔 "추방 처리될 수 있어요")
+var KW_KICK_WARN = "\n⚠️ 운영방침상 바꾸지 않으시면 부득이하게 나갔다가 다시 들어오셔야 할 수 있어요.";
 function kwPersonTexts(p) {
     var head = p.name + "님, ";
     if (p.open && p.nick) return [head + "오픈프로필이에요. 카카오톡 기본 프로필로 바꾸고, 닉네임도 양식에 맞게 바꿔 주세요 🙏" + KW_KICK_WARN + KW_NICK_GUIDE];

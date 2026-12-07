@@ -664,7 +664,7 @@ main.onKakaoMessage({ room: hourRoomP, message: KMP(99, "최@민(민)", "안녕"
 main.onKakaoMessage({ room: hourRoomJ, message: KMP(100, "조교방사람", "안녕", 16) });
 const hourAt = async (day, hm) => { setNow(kstAt(day, hm)); sent = []; tick(); await flush(); await flush(); return sent.filter((x) => x.indexOf("운영방침상") !== -1); };
 const GUIDE = "\n닉네임 양식 : 임@진(후파)\n· 본명 가운데 글자를 @ 로\n· ( ) 안에는 디하클 닉네임";
-const KICK = "\n⚠️ 운영방침상 바꾸지 않으시면 추방 처리될 수 있어요.";   // 추방 안내 (2026-12-07)
+const KICK = "\n⚠️ 운영방침상 바꾸지 않으시면 부득이하게 나갔다가 다시 들어오셔야 할 수 있어요.";   // 운영방침 안내 (2026-12-07)
 // "대화명님, " 으로 시작 (봇은 진짜 멘션을 못 보낸다), 한 사람은 한 통만 — 둘 다 안 맞으면 한 통에 둘 다 (2026-12-07 사용자)
 const P3 = ["오토3|김@수(철수)님, 오픈프로필이에요. 카카오톡 기본 프로필로 바꿔 주세요 🙏" + KICK,
     "오토3|영희님, 닉네임을 양식에 맞게 바꿔 주세요 🙏" + KICK + GUIDE,
