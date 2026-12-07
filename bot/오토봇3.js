@@ -48,7 +48,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1207-1";
+var BOT_VER = "1207-2";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -2252,13 +2252,15 @@ function response(room, msg, sender, isGroupChat, replier, who) {
     }
 }
 
-// 시계 켜기 — 요약(9시·15시 올리기·알리기)과 카페 새 글 확인이 같이 쓴다
+// 시계 켜기 — 요약(9시·15시 올리기·알리기)과 카페 새 글 확인, 매시 정각 호출이 같이 쓴다
 if (SUMMARY_ROOMS.length > 0 || CAFE.on) {
     try {
         sumClock = startClock(function () {
             var now = new Date().getTime();
             try { if (SUMMARY_ROOMS.length > 0) sumTick(now); } catch (e) { lastSumErr = "시계: " + e; }
             try { cafeTick(now); } catch (e) { cafeErr = "시계: " + e; }
+            // 매시 정각 호출 (StarLight 판만 — 카톡 DB 멤버 목록이 있어야 해서 make_neon_auto.py 가 kwHourTick 을 넣는다)
+            try { if (typeof kwHourTick === "function") kwHourTick(now); } catch (e) {}
         }, SUMMARY_TICK_SEC * 1000);
     } catch (e) { lastSumErr = "시계: " + e; }
 }
