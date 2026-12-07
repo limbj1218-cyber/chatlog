@@ -49,7 +49,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1206-3s11";
+var BOT_VER = "1207-1s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -2422,6 +2422,7 @@ function kwMessage(event) {
         var chain = rec.hist && rec.hist.length >= 2 ? rec.hist.join(" → ") : old + " → " + name;
         kwSend(event.room, room, "🔄 대화명 변경: " + chain);
     }
+    kwOpenNag(event.room, room, s, id, name);
 }
 
 var KW_TYPE_LABEL = { PHOTO: "사진", MULTIPHOTO: "사진 여러 장", VIDEO: "동영상", AUDIO: "음성", FILE: "파일",
@@ -2720,7 +2721,8 @@ function kwStatusExtra(room) {
 
 function kwStatusExtraProfile(room) {
     return "프로필 안내 사진: " + kwPhotoPath() + " (이 방 마지막 보내기: " + (kwPhotoLast[room] || "아직 없음") + ")\n" +
-        "마지막 입장: " + (kwJoinLog[room] || "봇이 켜진 뒤 아직 없음");
+        "마지막 입장: " + (kwJoinLog[room] || "봇이 켜진 뒤 아직 없음") +
+        (NICK_RULE_ROOMS.indexOf(room) !== -1 ? "\n말할 때 오픈프로필 안내: " + (kwOn(room, "profile") ? "켜짐" : "꺼짐") + " (마지막: " + (kwNagLast[room] || "아직 없음") + ")" : "");
 }
 
 // ═══════════════ 오픈프로필 안내에서 뺄 사람 (오토봇3, 2026-12-05) ═══════════════
@@ -2733,6 +2735,24 @@ function kwProfileSkip(name) {
         if (flat.indexOf(String(KW_PROFILE_SKIP[i]).replace(/\s+/g, "")) !== -1) return true;
     }
     return false;
+}
+
+// ═══════════════ 오픈프로필인 사람이 말할 때마다 안내 (오토봇3, 2026-12-07 사용자) ═══════════════
+// 오토3·오토3프프(본체의 NICK_RULE_ROOMS)에서 카톡 DB 프로필 종류가 오픈프로필(16)인 사람이 말하면 그때마다 한마디 한다.
+// 빼는 사람은 입장 안내와 같다(NICK_RULE_SKIP). /감지 프로필 끄기 로 방마다 끈다. 사진은 들어올 때만 보낸다(말마다 보내면 너무 많다)
+var KW_NAG_TEXT = "님, 지금 오픈프로필이에요. 카카오톡 기본 프로필로 바꿔 주세요 🙏";
+var kwNagLast = {};     // { 방: "12/7 오후 3:24 이름" } 마지막으로 알린 것 (/감지 에 보인다)
+
+function kwOpenNag(kroom, room, sender, id, name) {
+    try {
+        if (NICK_RULE_ROOMS.indexOf(room) === -1) return;
+        if (!kwOn(room, "profile") || kwProfileSkip(name)) return;
+        var t = kwProfileType(sender);
+        if (t === null) t = kwProfileType(kwFindMember(kroom, id, null));
+        if (!kwNeedsMainProfile(t)) return;
+        kwSend(kroom, room, "⚠️ " + name + KW_NAG_TEXT);
+        kwNagLast[room] = kwPhotoTime() + " " + name;
+    } catch (e) { kwLastErr = "오픈프로필 안내: " + e; }
 }
 
 // ═══════════════ /닉변감지 날짜별 (오토봇3, 2026-12-06) ═══════════════

@@ -262,6 +262,33 @@ function kwProfileSkip(name) {
     return false;
 }
 '''
+    # 오픈프로필(16)인 사람이 말할 때마다 기본 프로필로 바꾸라고 알린다 (2026-12-07 사용자) — 카톡 DB 메시지 처리(kwMessage) 끝에서
+    M = '        kwSend(event.room, room, "🔄 대화명 변경: " + chain);\n    }\n}\n'
+    assert KW.count(M) == 1, 'kwMessage 끝'
+    KW = KW.replace(M, M[:-2] + '    kwOpenNag(event.room, room, s, id, name);\n}\n')
+    # /감지 에 "말할 때 오픈프로필 안내" 줄 (오토3·오토3프프)
+    Z = '"마지막 입장: " + (kwJoinLog[room] || "봇이 켜진 뒤 아직 없음");\n'
+    assert KW.count(Z) == 1, 'kwStatusExtra'
+    KW = KW.replace(Z, Z[:-2] + ' +\n        (NICK_RULE_ROOMS.indexOf(room) !== -1 ? "\\n말할 때 오픈프로필 안내: " + (kwOn(room, "profile") ? "켜짐" : "꺼짐") + " (마지막: " + (kwNagLast[room] || "아직 없음") + ")" : "");\n')
+    KW += r"""
+// ═══════════════ 오픈프로필인 사람이 말할 때마다 안내 (오토봇3, 2026-12-07 사용자) ═══════════════
+// 오토3·오토3프프(본체의 NICK_RULE_ROOMS)에서 카톡 DB 프로필 종류가 오픈프로필(16)인 사람이 말하면 그때마다 한마디 한다.
+// 빼는 사람은 입장 안내와 같다(NICK_RULE_SKIP). /감지 프로필 끄기 로 방마다 끈다. 사진은 들어올 때만 보낸다(말마다 보내면 너무 많다)
+var KW_NAG_TEXT = "님, 지금 오픈프로필이에요. 카카오톡 기본 프로필로 바꿔 주세요 🙏";
+var kwNagLast = {};     // { 방: "12/7 오후 3:24 이름" } 마지막으로 알린 것 (/감지 에 보인다)
+
+function kwOpenNag(kroom, room, sender, id, name) {
+    try {
+        if (NICK_RULE_ROOMS.indexOf(room) === -1) return;
+        if (!kwOn(room, "profile") || kwProfileSkip(name)) return;
+        var t = kwProfileType(sender);
+        if (t === null) t = kwProfileType(kwFindMember(kroom, id, null));
+        if (!kwNeedsMainProfile(t)) return;
+        kwSend(kroom, room, "⚠️ " + name + KW_NAG_TEXT);
+        kwNagLast[room] = kwPhotoTime() + " " + name;
+    } catch (e) { kwLastErr = "오픈프로필 안내: " + e; }
+}
+"""
     # /닉변감지 를 날짜별로 (2026-12-06 사용자) — 바뀔 때 날짜를 남기고(nickAddChg) 본체의 nickByDayText 로 보여준다
     H = '    if (rec.hist[rec.hist.length - 1] !== name) rec.hist.push(name);\n'
     assert KW.count(H) == 1, 'kwAddHist'

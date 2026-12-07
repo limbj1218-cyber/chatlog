@@ -379,6 +379,38 @@ for (const nm of ["주원(마케터제이)", "주원 (마케터 제이)", "[조�
     t("오픈프로필이어도 닉네임 제외 사람은 안내 안 함: " + nm, r.indexOf("오픈프로필로 들어오셨어요") === -1 && roomMedia.length === 1, r);
 }
 roomMedia = [];   // 오픈학생 안내 사진은 여기까지
+// 오픈프로필(16)인 사람이 말할 때마다 안내 (2026-12-07 사용자) — 오토3·오토3프프, 닉네임 제외 사람은 빼고
+const KMP = (id, name, text, pt) => Object.assign(KM(id, name, text), { sender: Object.assign(KU(id, name), { profileType: pt }) });
+const NAG = (rn, nm) => rn + "|⚠️ " + nm + "님, 지금 오픈프로필이에요. 카카오톡 기본 프로필로 바꿔 주세요 🙏";
+r = kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "안녕하세요", 16) });
+t("오픈프로필이 말하면 안내", r === NAG("오토3", "오픈철수"), r);
+r = kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "또 말함", 16) });
+t("말할 때마다 또 안내", r === NAG("오토3", "오픈철수"), r);
+t("안내 사진은 안 보냄", roomMedia.length === 0, roomMedia);
+r = kev("onKakaoMessage", "오토3프프", { message: KMP(81, "오픈영희", "프반에서", 16) });
+t("오토3프프 에서도", r === NAG("오토3프프", "오픈영희"), r);
+r = kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "바꿨어요", 1) });
+t("기본 프로필로 바꾸면 안내 안 함", r === "", r);
+t("닉네임 프로필(2)도 안내 안 함", kev("onKakaoMessage", "오토3", { message: KMP(82, "닉프학생", "안녕", 2) }) === "");
+t("프로필 모르면 안내 안 함", kev("onKakaoMessage", "오토3", { message: KM(83, "모름학생", "안녕") }) === "");
+// 메시지에 프로필이 없으면 멤버 목록에서 찾는다
+sent = [];
+main.onKakaoMessage({ room: Object.assign(kroom("오토3"), { getMembers: () => jl([Object.assign(KU(84, "목록학생"), { profileType: 16 })]) }),
+    message: KM(84, "목록학생", "안녕") });
+t("멤버 목록의 프로필로도 안내", sent.join("\n") === NAG("오토3", "목록학생"), sent);
+t("조교방에서는 안내 안 함", kev("onKakaoMessage", JO, { message: KMP(85, "조교방오픈", "안녕", 16) }) === "");
+let kmpSkipId = 86;   // 사람마다 다른 id (같은 id 로 이름을 바꾸면 닉변 기록이 생긴다)
+for (const nm of ["주원(마케터제이)", "[조교] 후파", "유랑", "개발남 노씨", "[스태프] 철수", "오픈채팅봇"]) {
+    t("제외 사람은 안내 안 함: " + nm, kev("onKakaoMessage", "오토3", { message: KMP(kmpSkipId++, nm, "안녕", 16) }).indexOf("오픈프로필이에요") === -1);
+}
+r = say("x", "/감지", "오토3");
+t("/감지 에 말할 때 안내 줄", r.indexOf("말할 때 오픈프로필 안내: 켜짐 (마지막: ") !== -1 && r.indexOf("오픈영희") === -1 && r.indexOf("목록학생") !== -1, r);
+t("조교방 /감지 엔 그 줄 없음", say("x", "/감지", JO).indexOf("말할 때 오픈프로필") === -1);
+say("후파", "/감지 프로필 끄기", "오토3");
+t("프로필 끄면 말할 때 안내도 안 함", kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "또", 16) }) === "");
+t("/감지 에 꺼짐", say("x", "/감지", "오토3").indexOf("말할 때 오픈프로필 안내: 꺼짐") !== -1);
+say("후파", "/감지 프로필 켜기", "오토3");
+t("다시 켜면 안내", kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "또", 16) }) === NAG("오토3", "오픈철수"));
 r = kev("onKakaoMessageDeleted", "오토2", { message: KM(9, "x", "남의 방") });
 t("다른 봇 방 삭제는 무시", r === "", r);
 say("후파", "/감지 삭제 끄기", "오토3");
