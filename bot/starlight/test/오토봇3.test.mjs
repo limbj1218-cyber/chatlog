@@ -361,7 +361,7 @@ r = kev("onKakaoMessageDeleted", "오토3프프", { message: KM(9, "영희", "�
 t("오토3프프 삭제 → 조교방 (카톡 DB 방)", r === JO + "|🗑️ [오토3프반] 영희님이 메시지를 지웠어요\n프반에서 지움", r);
 r = kev("onKakaoMessageDeleted", JO, { message: KM(5, "조교", "조교방 말") });
 t("조교방에서 지운 건 안 알림", r === "", r);
-for (const nm of ["[조교] 후파", "나물쓰 조교", "[스태프] 철수", "개발남 노씨", "개발남노씨", "유랑", "오픈채팅봇", "주원(마케터제이)", "주원 (마케터 제이)"]) {
+for (const nm of ["[조교] 후파", "나물쓰 조교", "[스태프] 철수", "개발남 노씨", "개발남노씨", "유랑", "오픈채팅봇", "주원(마케터제이)", "주원 (마케터 제이)", "버터봇"]) {
     r = kev("onKakaoMessageDeleted", "오토3", { message: KM(31, nm, "지운 말") }) + kev("onKakaoMessageDeleted", "오토3프프", { message: KM(31, nm, "지운 말") });
     t("조교·스태프·개발남·유랑이 지운 건 안 알림: " + nm, r === "", r);
 }
@@ -374,7 +374,7 @@ roomMedia = [];
 r = kev("onKakaoMemberJoined", "오토3", { members: jl([Object.assign(KU(78, "오픈학생"), { profileType: 16 })]) });
 t("오픈프로필 → 안내", r.indexOf("오픈학생님, 오픈프로필로 들어오셨어요") !== -1, r);
 t("오픈프로필 → 안내 사진도", roomMedia.length === 1, roomMedia);
-for (const nm of ["주원(마케터제이)", "주원 (마케터 제이)", "[조교] 후파", "유랑", "개발남 노씨", "[스태프] 철수", "오픈채팅봇"]) {
+for (const nm of ["주원(마케터제이)", "주원 (마케터 제이)", "[조교] 후파", "유랑", "개발남 노씨", "[스태프] 철수", "오픈채팅봇", "버터봇"]) {
     r = kev("onKakaoMemberJoined", "오토3프프", { members: jl([Object.assign(KU(79, nm), { profileType: 16 })]) });
     t("오픈프로필이어도 닉네임 제외 사람은 안내 안 함: " + nm, r.indexOf("오픈프로필로 들어오셨어요") === -1 && roomMedia.length === 1, r);
 }
@@ -384,6 +384,9 @@ const KMP = (id, name, text, pt) => Object.assign(KM(id, name, text), { sender: 
 const NAG = (rn, nm) => rn + "|⚠️ " + nm + "님, 지금 오픈프로필이에요. 카카오톡 기본 프로필로 바꿔 주세요 🙏";
 r = kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "안녕하세요", 16) });
 t("오픈프로필이 말하면 안내", r === NAG("오토3", "오픈철수"), r);
+const min1 = () => setNow(Date.now() + 61000);   // 한 사람에게 1분에 한 번까지 (2026-12-07)
+t("1분 안에 또 말하면 안내 안 함 (봇끼리 주고받기 막기)", kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "바로 또", 16) }) === "");
+min1();
 r = kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "또 말함", 16) });
 t("말할 때마다 또 안내", r === NAG("오토3", "오픈철수"), r);
 t("안내 사진은 안 보냄", roomMedia.length === 0, roomMedia);
@@ -400,7 +403,7 @@ main.onKakaoMessage({ room: Object.assign(kroom("오토3"), { getMembers: () => 
 t("멤버 목록의 프로필로도 안내", sent.join("\n") === NAG("오토3", "목록학생"), sent);
 t("조교방에서는 안내 안 함", kev("onKakaoMessage", JO, { message: KMP(85, "조교방오픈", "안녕", 16) }) === "");
 let kmpSkipId = 86;   // 사람마다 다른 id (같은 id 로 이름을 바꾸면 닉변 기록이 생긴다)
-for (const nm of ["주원(마케터제이)", "[조교] 후파", "유랑", "개발남 노씨", "[스태프] 철수", "오픈채팅봇"]) {
+for (const nm of ["주원(마케터제이)", "[조교] 후파", "유랑", "개발남 노씨", "[스태프] 철수", "오픈채팅봇", "버터봇"]) {
     t("제외 사람은 안내 안 함: " + nm, kev("onKakaoMessage", "오토3", { message: KMP(kmpSkipId++, nm, "안녕", 16) }).indexOf("오픈프로필이에요") === -1);
 }
 r = say("x", "/감지", "오토3");
@@ -410,7 +413,17 @@ say("후파", "/감지 프로필 끄기", "오토3");
 t("프로필 끄면 말할 때 안내도 안 함", kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "또", 16) }) === "");
 t("/감지 에 꺼짐", say("x", "/감지", "오토3").indexOf("말할 때 오픈프로필 안내: 꺼짐") !== -1);
 say("후파", "/감지 프로필 켜기", "오토3");
+min1();
 t("다시 켜면 안내", kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "또", 16) }) === NAG("오토3", "오픈철수"));
+// 봇이 보낸 말이 되돌아오면 그 사람은 봇 자신 — 다시 안내하지 않는다 (2026-12-07: /단속 뒤 계속 불렀다)
+min1();
+r = kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "한 번 더", 16) });
+t("봇 자신 막기: 먼저 사람에게 안내", r === NAG("오토3", "오픈철수"), r);
+r = kev("onKakaoMessage", "오토3", { message: KMP(120, "봇계정", NAG("오토3", "오픈철수").slice("오토3|".length), 16) });
+t("봇 자신 막기: 봇이 보낸 말이 되돌아오면 안내 안 함", r === "", r);
+min1();
+t("봇 자신 막기: 그 뒤로도 그 사람(봇)에겐 안내 안 함", kev("onKakaoMessage", "오토3", { message: KMP(120, "봇계정", "아무 말", 16) }) === "");
+t("봇 자신 막기: 폰 파일에 남음", JSON.parse(fs.readFileSync(path.join(PROJ, "data", "auto3_kakao.json"), "utf8")).selfIds["120"] === "봇계정");
 r = kev("onKakaoMessageDeleted", "오토2", { message: KM(9, "x", "남의 방") });
 t("다른 봇 방 삭제는 무시", r === "", r);
 say("후파", "/감지 삭제 끄기", "오토3");
@@ -538,10 +551,14 @@ sdcard = new Set();
 
 // ── 10. 닉네임 양식 안내 — 오토3·오토3프프, 양식에 안 맞으면 말할 때마다 (2026-12-03) ──
 for (const rn of ["오토3", "오토3프프"]) {
+    min1();
     r = sayAll("철수", "안녕하세요", rn);
     t("양식 아님 → 안내 (" + rn + ")", r === rn + "|⚠️ 철수님, 닉네임을 양식에 맞게 바꿔 주세요.\n닉네임 양식 : 임@진(후파)\n· 본명 가운데 글자를 @ 로\n· ( ) 안에는 디하클 닉네임", r);
+    t("1분 안에 또 말하면 안내 안 함 (" + rn + ")", sayAll("철수", "바로 또", rn).indexOf(NICK_MARK) === -1);
+    min1();
     t("또 말해도 또 안내 (" + rn + ")", sayAll("철수", "또 왔어요", rn).indexOf(NICK_MARK) !== -1);
 }
+min1();
 r = sayAll("철수", "채널톡", "오토3");
 t("안내 + 원래 응답도", r.indexOf(NICK_MARK) !== -1 && r.indexOf("pf.kakao.com") !== -1 && r.indexOf(NICK_MARK) < r.indexOf("pf.kakao.com"), r);
 for (const nm of ["임@진(후파)", "임@진 (후파)", "남궁@진(디하클)", "김@(나무)", "임＠진（후파）", "Kim@Lee(hoopa)", "임@진(후 파)"]) {
@@ -551,7 +568,7 @@ for (const nm of ["임병진", "임@진", "임진(후파)", "@진(후파)", "임
     t("양식 아님 → 안내: " + nm, sayAll(nm, "안녕", "오토3").indexOf(NICK_MARK) !== -1, sent);
 }
 t("[조교] 는 안내 안 함", sayAll("[조교] 후파", "안녕", "오토3") === "" && sayAll("나물쓰[조교]", "안녕", "오토3프프") === "");
-for (const nm of ["유랑", "개발남 노씨", "개발남노씨", "개발남  노씨", "[스태프] 철수", "스태프영희", "오토워커 스태프", "[조 교] 후파", "오픈채팅봇", "주원(마케터제이)", "주원 (마케터 제이)"]) {
+for (const nm of ["유랑", "개발남 노씨", "개발남노씨", "개발남  노씨", "[스태프] 철수", "스태프영희", "오토워커 스태프", "[조 교] 후파", "오픈채팅봇", "주원(마케터제이)", "주원 (마케터 제이)", "버터봇"]) {
     t("빼 주는 사람: " + nm, sayAll(nm, "안녕", "오토3") === "" && sayAll(nm, "안녕", "오토3프프") === "", sent);
 }
 t("조교방에선 안내 안 함", sayAll("철수", "안녕", JO) === "");
@@ -639,33 +656,33 @@ say("후파", "/감지 정각 켜기", "오토3"); say("후파", "/감지 정각
 const KMEM = (id, name, pt, extra) => Object.assign(KU(id, name), { profileType: pt }, extra || {});
 const HR = (rn, list) => Object.assign(kroom(rn), { getMembers: () => jl(list) });
 const hourRoom3 = HR("오토3", [KMEM(90, "김@수(철수)", 16), KMEM(91, "영희", 1), KMEM(92, "박@지", 16), KMEM(93, "[조교] 후파", 16),
-    KMEM(94, "주원(마케터제이)", 1), KMEM(95, "이@현(디하)", 2), KMEM(96, "오토봇", 16, { isMe: true }), KMEM(97, "개발남 노씨", 16)]);
+    KMEM(94, "주원(마케터제이)", 1), KMEM(95, "이@현(디하)", 2), KMEM(96, "오토봇", 16, { isMe: true }), KMEM(97, "개발남 노씨", 16), KMEM(101, "버터봇", 16)]);
 const hourRoomP = HR("오토3프프", [KMEM(98, "영희프", 1), KMEM(99, "최@민(민)", 1)]);
 const hourRoomJ = HR(JO, [KMEM(100, "조교방사람", 16)]);
 main.onKakaoMessage({ room: hourRoom3, message: KMP(95, "이@현(디하)", "안녕", 2) });
 main.onKakaoMessage({ room: hourRoomP, message: KMP(99, "최@민(민)", "안녕", 1) });
 main.onKakaoMessage({ room: hourRoomJ, message: KMP(100, "조교방사람", "안녕", 16) });
-const hourAt = async (day, hm) => { setNow(kstAt(day, hm)); sent = []; tick(); await flush(); await flush(); return sent.filter((x) => /^[^|]+\|@/.test(x)); };
+const hourAt = async (day, hm) => { setNow(kstAt(day, hm)); sent = []; tick(); await flush(); await flush(); return sent.filter((x) => x.indexOf("운영방침상") !== -1); };
 const GUIDE = "\n닉네임 양식 : 임@진(후파)\n· 본명 가운데 글자를 @ 로\n· ( ) 안에는 디하클 닉네임";
-const KICK = "\n⚠️ 운영방침상 바꾸지 않으시면 추방 처리될 수 있어요.";   // 둘 다 추방 안내 (2026-12-07)
-const P3 = ["오토3|@김@수(철수) 오픈프로필이에요. 카카오톡 기본 프로필로 바꿔 주세요 🙏" + KICK,
-    "오토3|@영희 닉네임을 양식에 맞게 바꿔 주세요 🙏" + KICK + GUIDE,
-    "오토3|@박@지 오픈프로필이에요. 카카오톡 기본 프로필로 바꿔 주세요 🙏" + KICK,
-    "오토3|@박@지 닉네임을 양식에 맞게 바꿔 주세요 🙏" + KICK + GUIDE];   // 둘 다 안 맞으면 따로 두 통
-const PP = ["오토3프프|@영희프 닉네임을 양식에 맞게 바꿔 주세요 🙏" + KICK + GUIDE];
+const KICK = "\n⚠️ 운영방침상 바꾸지 않으시면 추방 처리될 수 있어요.";   // 추방 안내 (2026-12-07)
+// "대화명님, " 으로 시작 (봇은 진짜 멘션을 못 보낸다), 한 사람은 한 통만 — 둘 다 안 맞으면 한 통에 둘 다 (2026-12-07 사용자)
+const P3 = ["오토3|김@수(철수)님, 오픈프로필이에요. 카카오톡 기본 프로필로 바꿔 주세요 🙏" + KICK,
+    "오토3|영희님, 닉네임을 양식에 맞게 바꿔 주세요 🙏" + KICK + GUIDE,
+    "오토3|박@지님, 오픈프로필이에요. 카카오톡 기본 프로필로 바꾸고, 닉네임도 양식에 맞게 바꿔 주세요 🙏" + KICK + GUIDE];
+const PP = ["오토3프프|영희프님, 닉네임을 양식에 맞게 바꿔 주세요 🙏" + KICK + GUIDE];
 const only = (r, rn) => r.filter((x) => x.indexOf(rn + "|") === 0);
 r = await hourAt(10, "08:59");
 t("정각 호출: 9시 전엔 안 부름", r.length === 0, r);
 r = await hourAt(10, "11:00");
-t("정각 호출: 오토3 — 한 사람씩 차례로, 프로필·닉네임 안내는 따로", JSON.stringify(only(r, "오토3")) === JSON.stringify(P3), r);
+t("정각 호출: 오토3 — 한 사람씩 차례로, 한 사람에 한 통", JSON.stringify(only(r, "오토3")) === JSON.stringify(P3), r);
 t("정각 호출: 오토3프프 — 한 사람", JSON.stringify(only(r, "오토3프프")) === JSON.stringify(PP), r);
-t("정각 호출: 모든 메시지가 \"@대화명 \" 으로 시작 (머리글 없음)", sent.length === 5 && sent.every((x) => /^[^|]+\|@\S+ /.test(x) || /^[^|]+\|@\S+\(\S+\) /.test(x)), sent);
+t("정각 호출: 모두 \"대화명님, \" 으로 시작 · @ 없음 · 머리글 없음", sent.length === 4 && sent.every((x) => /^[^|]+\|[^@|][^|]*님, /.test(x)), sent);
 t("정각 호출: 조교방은 안 부름", only(r, JO).length === 0, r);
-t("정각 호출: 제외 사람·봇 자신·양식 맞는 사람은 안 부름", !/@\[조교\]|@주원|@개발남|@오토봇|@이@현|@최@민/.test(r.join("\n")), r);
+t("정각 호출: 제외 사람·봇 자신·양식 맞는 사람은 안 부름", !/\|(\[조교\]|주원|개발남|버터봇|오토봇|이@현|최@민)/.test(r.join("\n")), r);
 t("정각 호출: 같은 시각엔 한 번만", (await hourAt(10, "11:05")).length === 0);
 t("정각 호출: 정각에서 10분 넘게 늦으면 건너뜀", (await hourAt(10, "12:10")).length === 0);
-t("정각 호출: 오후 1시", (await hourAt(10, "13:00")).length === 5);
-t("정각 호출: 밤 10시까지", (await hourAt(10, "22:00")).length === 5);
+t("정각 호출: 오후 1시", (await hourAt(10, "13:00")).length === 4);
+t("정각 호출: 밤 10시까지", (await hourAt(10, "22:00")).length === 4);
 t("정각 호출: 밤 11시엔 안 부름", (await hourAt(10, "23:00")).length === 0);
 r = say("x", "/감지", "오토3");
 t("정각 호출: /감지 에 마지막", r.indexOf("정각 호출 (9~22시): 켜짐 (마지막: ") !== -1 && r.indexOf("오픈프로필 2명 · 닉네임 2명 부름 ✅") !== -1, r);
@@ -686,6 +703,18 @@ t("/단속: 오토3·오토3프프 에서 한 사람씩", JSON.stringify(only(se
 t("/단속: 1분에 한 번", sayAll("x", "/단속", JO).indexOf("1분 뒤에") !== -1);
 t("/단속: 오토3 에서 치면 무반응", say("x", "/단속", "오토3").indexOf("단속") === -1);
 say("후파", "/감지 정각 켜기", "오토3");
+// /단속 한 그 시간엔 정각 호출이 또 부르지 않는다 (2026-12-07 사용자: 한 번만)
+setNow(kstAt(12, "14:05"));
+sent = [];
+sayAll("x", "/단속", JO);
+await flush(); await flush();
+t("/단속 → 부름 (한 사람에 한 통)", only(sent, "오토3").length === 3, sent);
+t("/단속 한 시간엔 정각 호출 안 함", (await hourAt(12, "14:08")).length === 0);
+t("다음 정각엔 다시 부름", (await hourAt(12, "15:00")).length === 4);
+const selfRoom = HR("오토3", [KMEM(120, "봇계정", 16), KMEM(91, "영희", 1), KMEM(91, "영희", 1), KMEM(91, "영희 바뀜", 1)]);   // 같은 사람이 목록에 여러 번
+main.onKakaoMessage({ room: selfRoom, message: KMP(91, "영희", "안녕", 1) });
+r = await hourAt(12, "16:00");
+t("정각 호출: 봇 자신은 안 부름 · 같은 사람은 한 번만", only(r, "오토3").length === 1 && r.join("\n").indexOf("봇계정님") === -1, r);
 
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });

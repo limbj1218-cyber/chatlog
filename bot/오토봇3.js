@@ -48,7 +48,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1207-2";
+var BOT_VER = "1207-5";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -157,7 +157,7 @@ var SUMMARY_TICK_SEC = 30;                     // 시계가 몇 초마다 도는
 var NICK_RULE_ROOMS = ["오토3", "오토3프프"];   // 안내할 방
 // 대화명에 이 말이 들어 있으면 안내하지 않는다 (조교·강사·스태프 — 2026-12-03 사용자: 유랑·개발남 노씨·스태프·오픈채팅봇)
 // 띄어쓰기는 보지 않는다 ("개발남 노씨"·"개발남노씨" 둘 다 빠진다)
-var NICK_RULE_SKIP = ["[조교]", "유랑", "개발남 노씨", "스태프", "오픈채팅봇", "마케터제이"];   // 마케터제이 = 주원(마케터제이), 2026-12-05 사용자
+var NICK_RULE_SKIP = ["[조교]", "유랑", "개발남 노씨", "스태프", "오픈채팅봇", "마케터제이", "버터봇"];   // 마케터제이 = 주원(마케터제이), 2026-12-05 사용자 · 버터봇 2026-12-07 사용자
 var NICK_RULE_EXAMPLE = "임@진(후파)";
 // 이름@이름(닉네임) — @·괄호는 전각(＠（）)도, 괄호 앞 띄어쓰기도 받는다
 var NICK_RULE_RE = /^[^\s@＠()（）]+[@＠][^\s@＠()（）]*\s*[(（]\s*[^()（）]*[^\s()（）][^()（）]*[)）]$/;
@@ -2100,6 +2100,15 @@ function nickRuleOk(room, sender) {
     return NICK_RULE_RE.test(name);
 }
 
+var NICK_NAG_COOL_SEC = 60;
+var nickNagAt = {};   // { 방|대화명: ms }
+function nickNagOk(room, sender) {
+    var k = room + "|" + String(sender).trim(), now = new Date().getTime();
+    if (nickNagAt[k] && now - nickNagAt[k] < NICK_NAG_COOL_SEC * 1000) return false;
+    nickNagAt[k] = now;
+    return true;
+}
+
 function nickRuleText(sender) {
     return "⚠️ " + String(sender).trim() + "님, 닉네임을 양식에 맞게 바꿔 주세요.\n" +
         "닉네임 양식 : " + NICK_RULE_EXAMPLE + "\n" +
@@ -2139,7 +2148,10 @@ function response(room, msg, sender, isGroupChat, replier, who) {
         try { seePerson(room, sender, who); } catch (e) {}
 
         // ①-3 닉네임 양식 안내 — 양식에 안 맞으면 말할 때마다 (말은 그대로 아래에서 처리)
-        try { if (!nickRuleOk(room, sender)) replier.reply(nickRuleText(sender)); } catch (e) {}
+        //      한 사람에게 1분에 한 번까지 — 바로 받아치는 다른 봇과 끝없이 주고받지 않게 (2026-12-07)
+        try {
+            if (!nickRuleOk(room, sender) && nickNagOk(room, sender)) replier.reply(nickRuleText(sender));
+        } catch (e) {}
 
         // ② 대화 기록 (삭제된 메시지 되짚어보기용)
         try { logMessage(room, sender, msg); } catch (e) {}

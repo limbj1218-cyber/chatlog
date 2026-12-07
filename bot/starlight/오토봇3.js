@@ -49,7 +49,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1207-2s11";
+var BOT_VER = "1207-5s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -158,7 +158,7 @@ var SUMMARY_TICK_SEC = 30;                     // 시계가 몇 초마다 도는
 var NICK_RULE_ROOMS = ["오토3", "오토3프프"];   // 안내할 방
 // 대화명에 이 말이 들어 있으면 안내하지 않는다 (조교·강사·스태프 — 2026-12-03 사용자: 유랑·개발남 노씨·스태프·오픈채팅봇)
 // 띄어쓰기는 보지 않는다 ("개발남 노씨"·"개발남노씨" 둘 다 빠진다)
-var NICK_RULE_SKIP = ["[조교]", "유랑", "개발남 노씨", "스태프", "오픈채팅봇", "마케터제이"];   // 마케터제이 = 주원(마케터제이), 2026-12-05 사용자
+var NICK_RULE_SKIP = ["[조교]", "유랑", "개발남 노씨", "스태프", "오픈채팅봇", "마케터제이", "버터봇"];   // 마케터제이 = 주원(마케터제이), 2026-12-05 사용자 · 버터봇 2026-12-07 사용자
 var NICK_RULE_EXAMPLE = "임@진(후파)";
 // 이름@이름(닉네임) — @·괄호는 전각(＠（）)도, 괄호 앞 띄어쓰기도 받는다
 var NICK_RULE_RE = /^[^\s@＠()（）]+[@＠][^\s@＠()（）]*\s*[(（]\s*[^()（）]*[^\s()（）][^()（）]*[)）]$/;
@@ -1974,6 +1974,15 @@ function nickRuleOk(room, sender) {
     return NICK_RULE_RE.test(name);
 }
 
+var NICK_NAG_COOL_SEC = 60;
+var nickNagAt = {};   // { 방|대화명: ms }
+function nickNagOk(room, sender) {
+    var k = room + "|" + String(sender).trim(), now = new Date().getTime();
+    if (nickNagAt[k] && now - nickNagAt[k] < NICK_NAG_COOL_SEC * 1000) return false;
+    nickNagAt[k] = now;
+    return true;
+}
+
 function nickRuleText(sender) {
     return "⚠️ " + String(sender).trim() + "님, 닉네임을 양식에 맞게 바꿔 주세요.\n" +
         "닉네임 양식 : " + NICK_RULE_EXAMPLE + "\n" +
@@ -2013,7 +2022,10 @@ function response(room, msg, sender, isGroupChat, replier, who) {
         try { seePerson(room, sender, who); } catch (e) {}
 
         // ①-3 닉네임 양식 안내 — 양식에 안 맞으면 말할 때마다 (말은 그대로 아래에서 처리)
-        try { if (!nickRuleOk(room, sender)) replier.reply(nickRuleText(sender)); } catch (e) {}
+        //      한 사람에게 1분에 한 번까지 — 바로 받아치는 다른 봇과 끝없이 주고받지 않게 (2026-12-07)
+        try {
+            if (!nickRuleOk(room, sender) && nickNagOk(room, sender)) replier.reply(nickRuleText(sender));
+        } catch (e) {}
 
         // ② 대화 기록 (삭제된 메시지 되짚어보기용)
         try { logMessage(room, sender, msg); } catch (e) {}
@@ -2276,6 +2288,7 @@ function kwRoomName(kroom) {
 var kwRooms = {};
 
 function kwSend(kroom, room, text) {
+    kwNoteSent(text);
     var ok = false;
     try { ok = !!kroom.send(String(text)); } catch (e) { ok = false; }
     if (!ok) {
@@ -2424,7 +2437,7 @@ function kwMessage(event) {
         var chain = rec.hist && rec.hist.length >= 2 ? rec.hist.join(" → ") : old + " → " + name;
         kwSend(event.room, room, "🔄 대화명 변경: " + chain);
     }
-    kwOpenNag(event.room, room, s, id, name);
+    kwOpenNag(event.room, room, s, id, name, kwStr(msg.text));
 }
 
 var KW_TYPE_LABEL = { PHOTO: "사진", MULTIPHOTO: "사진 여러 장", VIDEO: "동영상", AUDIO: "음성", FILE: "파일",
@@ -2747,13 +2760,51 @@ function kwProfileSkip(name) {
 var KW_NAG_TEXT = "님, 지금 오픈프로필이에요. 카카오톡 기본 프로필로 바꿔 주세요 🙏";
 var kwNagLast = {};     // { 방: "12/7 오후 3:24 이름" } 마지막으로 알린 것 (/감지 에 보인다)
 
-function kwOpenNag(kroom, room, sender, id, name) {
+// 봇끼리 주고받으며 끝없이 부르지 않게 (2026-12-07: /단속 뒤 계속 불렀다)
+//  ① 봇이 보낸 말이 그대로 되돌아오면 그 사람(id)은 봇 자신 — 안내도, 정각 호출도 하지 않는다 (kwSelfIds, 파일에 저장)
+//  ② 한 사람에게는 KW_NAG_COOL_SEC 초에 한 번만 (사람은 거의 말할 때마다, 바로 받아치는 다른 봇과는 주고받기가 멈춘다)
+var KW_NAG_COOL_SEC = 60;
+var kwSentRecent = [];     // [{t, at}] 봇이 최근에 보낸 말
+var kwNagAt = {};          // { 방|id: ms }
+
+function kwNoteSent(text) {
+    kwSentRecent.push({ t: String(text).trim(), at: new Date().getTime() });
+    if (kwSentRecent.length > 60) kwSentRecent.shift();
+}
+
+function kwIsEcho(text) {
+    var t = String(text || "").trim(), now = new Date().getTime();
+    if (!t) return false;
+    for (var i = kwSentRecent.length - 1; i >= 0; i--) {
+        if (now - kwSentRecent[i].at > 5 * 60000) break;
+        if (kwSentRecent[i].t === t) return true;
+    }
+    return false;
+}
+
+function kwIsSelf(id) {
+    var ids = kwLoad().selfIds;
+    return !!(id && ids && ids[id]);
+}
+
+function kwOpenNag(kroom, room, sender, id, name, text) {
     try {
+        if (kwIsSelf(id)) return;
+        if (text && kwIsEcho(text)) {
+            var st = kwLoad();
+            if (!st.selfIds) st.selfIds = {};
+            st.selfIds[id] = name;
+            kwSave();
+            return;
+        }
         if (NICK_RULE_ROOMS.indexOf(room) === -1) return;
         if (!kwOn(room, "profile") || kwProfileSkip(name)) return;
+        var now = new Date().getTime(), nk = room + "|" + id;
+        if (kwNagAt[nk] && now - kwNagAt[nk] < KW_NAG_COOL_SEC * 1000) return;
         var t = kwProfileType(sender);
         if (t === null) t = kwProfileType(kwFindMember(kroom, id, null));
         if (!kwNeedsMainProfile(t)) return;
+        kwNagAt[nk] = now;
         kwSend(kroom, room, "⚠️ " + name + KW_NAG_TEXT);
         kwNagLast[room] = kwPhotoTime() + " " + name;
     } catch (e) { kwLastErr = "오픈프로필 안내: " + e; }
@@ -2785,9 +2836,13 @@ function kwHourTargets(room) {
         var m = members[i];
         if (!m) continue;
         try { if (m.isMe) continue; } catch (e) {}
+        if (kwIsSelf(kwStr(m.id))) continue;      // 봇 자신 (봇이 보낸 말이 되돌아온 사람)
         var name = kwStr(m.name).trim();
-        if (!name || seen[name] || !kwNameOk(kroom, m) || kwProfileSkip(name)) continue;
+        var mid = kwStr(m.id);
+        // 같은 사람(회원 ID)·같은 이름은 한 번만 (2026-12-07 사용자: 무조건 한 번씩만)
+        if (!name || seen[name] || (mid && seen["#" + mid]) || !kwNameOk(kroom, m) || kwProfileSkip(name)) continue;
         seen[name] = true;
+        if (mid) seen["#" + mid] = true;
         var p = { name: name, open: kwNeedsMainProfile(kwProfileType(m)), nick: !nickRuleOk(room, name) };
         if (!p.open && !p.nick) continue;
         if (p.open) open++;
@@ -2803,16 +2858,19 @@ var KW_CALL_MAX = 30;      // 한 번에 부를 최대 인원 (방마다) — �
 var kwCallBusy = {};       // { 방: 시작 ms } 부르는 중 (같은 방에서 겹치지 않게, 5분 넘으면 풀림)
 
 
-// 메시지는 반드시 "@대화명 " (골뱅이 + 대화명 + 띄어쓰기)로 시작한다 — 카톡에서 부르는 꼴 (2026-12-07 사용자). 머리글 메시지는 없다
+// 메시지는 "대화명님, " 으로 시작한다 (2026-12-07 사용자). 봇은 카톡의 진짜 멘션(팝업에서 고르는 @)을 보낼 수 없어
+// (알림 답장은 글자만 — StarLight·카톡 DB 플러그인 모두) "@대화명" 으로 써도 알림이 가지 않으므로 "님," 으로 바꿨다. 머리글 메시지는 없다
 var KW_NICK_GUIDE = "\n닉네임 양식 : " + NICK_RULE_EXAMPLE + "\n· 본명 가운데 글자를 @ 로\n· ( ) 안에는 디하클 닉네임";
-// 프로필이 안 맞으면 프로필 얘기만, 닉네임이 안 맞으면 닉네임 얘기만 (2026-12-07 사용자) — 둘 다면 두 통을 따로
-// 둘 다 운영방침상 추방될 수 있다는 말을 붙인다 (2026-12-07 사용자)
+// 프로필이 안 맞으면 프로필 얘기만, 닉네임이 안 맞으면 닉네임 얘기만 (2026-12-07 사용자).
+// 한 사람은 한 번에 한 통만 — 둘 다 안 맞으면 한 통에 둘 다 담는다 (2026-12-07 사용자: 무조건 한 번씩만)
+// 운영방침상 추방될 수 있다는 말을 붙인다 (2026-12-07 사용자)
 var KW_KICK_WARN = "\n⚠️ 운영방침상 바꾸지 않으시면 추방 처리될 수 있어요.";
 function kwPersonTexts(p) {
-    var out = [];
-    if (p.open) out.push("@" + p.name + " 오픈프로필이에요. 카카오톡 기본 프로필로 바꿔 주세요 🙏" + KW_KICK_WARN);
-    if (p.nick) out.push("@" + p.name + " 닉네임을 양식에 맞게 바꿔 주세요 🙏" + KW_KICK_WARN + KW_NICK_GUIDE);
-    return out;
+    var head = p.name + "님, ";
+    if (p.open && p.nick) return [head + "오픈프로필이에요. 카카오톡 기본 프로필로 바꾸고, 닉네임도 양식에 맞게 바꿔 주세요 🙏" + KW_KICK_WARN + KW_NICK_GUIDE];
+    if (p.open) return [head + "오픈프로필이에요. 카카오톡 기본 프로필로 바꿔 주세요 🙏" + KW_KICK_WARN];
+    if (p.nick) return [head + "닉네임을 양식에 맞게 바꿔 주세요 🙏" + KW_KICK_WARN + KW_NICK_GUIDE];
+    return [];
 }
 
 /** 차례로 보내기 — done(보낸 통 수, 모두 통 수) */
@@ -2884,6 +2942,8 @@ function kwCallNow() {
         if (!tg) { lines.push("· " + label + ": 이 방 카톡 DB 를 아직 몰라요 (봇이 켜진 뒤 그 방에서 말이 한 번은 오가야 해요)"); continue; }
         if (!tg.people.length) { lines.push("· " + label + ": 부를 사람 없음"); continue; }
         var started = kwCallSeq(room, tg, null, null);
+        // 단속한 그 시간엔 정각 호출이 또 부르지 않는다 (2026-12-07 사용자: 한 번만)
+        if (started) { var hs = kwLoad(); if (!hs.hourNag) hs.hourNag = {}; hs.hourNag[room] = kwHourKey(now).key; kwSave(); }
         lines.push("· " + label + ": " + kwCountText(tg) + (started ? (tg.people.length > KW_CALL_MAX ? " (이번엔 " + KW_CALL_MAX + "명까지)" : "") : " — 이미 부르는 중이에요"));
     }
     return lines.join("\n");
