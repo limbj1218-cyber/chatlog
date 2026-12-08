@@ -48,7 +48,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1207-8";
+var BOT_VER = "1208-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -2273,6 +2273,8 @@ if (SUMMARY_ROOMS.length > 0 || CAFE.on) {
             try { cafeTick(now); } catch (e) { cafeErr = "시계: " + e; }
             // 매시 정각 호출 (StarLight 판만 — 카톡 DB 멤버 목록이 있어야 해서 make_neon_auto.py 가 kwHourTick 을 넣는다)
             try { if (typeof kwHourTick === "function") kwHourTick(now); } catch (e) {}
+            // 닉네임·프로필을 규정대로 바꾼 사람에게 감사 인사 — 1분마다 멤버 목록 확인 (StarLight 판만, kwFixTick 이 스스로 간격을 지킨다)
+            try { if (typeof kwFixTick === "function") kwFixTick(now); } catch (e) {}
         }, SUMMARY_TICK_SEC * 1000);
     } catch (e) { lastSumErr = "시계: " + e; }
 }

@@ -49,7 +49,7 @@
  */
 export default function autoBody(__ROOMS__, __PLAT__) {
 var scriptName = "오토봇3";
-var BOT_VER = "1207-8s11";
+var BOT_VER = "1208-1s11";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -2147,6 +2147,8 @@ if (SUMMARY_ROOMS.length > 0 || CAFE.on) {
             try { cafeTick(now); } catch (e) { cafeErr = "시계: " + e; }
             // 매시 정각 호출 (StarLight 판만 — 카톡 DB 멤버 목록이 있어야 해서 make_neon_auto.py 가 kwHourTick 을 넣는다)
             try { if (typeof kwHourTick === "function") kwHourTick(now); } catch (e) {}
+            // 닉네임·프로필을 규정대로 바꾼 사람에게 감사 인사 — 1분마다 멤버 목록 확인 (StarLight 판만, kwFixTick 이 스스로 간격을 지킨다)
+            try { if (typeof kwFixTick === "function") kwFixTick(now); } catch (e) {}
         }, SUMMARY_TICK_SEC * 1000);
     } catch (e) { lastSumErr = "시계: " + e; }
 }
@@ -2438,6 +2440,7 @@ function kwMessage(event) {
         kwSend(event.room, room, "🔄 대화명 변경: " + chain);
     }
     kwOpenNag(event.room, room, s, id, name, kwStr(msg.text));
+    kwFixSee(event.room, room, s, id, name);     // 규정대로 바꿨으면 감사 인사 (2026-12-08)
 }
 
 var KW_TYPE_LABEL = { PHOTO: "사진", MULTIPHOTO: "사진 여러 장", VIDEO: "동영상", AUDIO: "음성", FILE: "파일",
@@ -2739,7 +2742,8 @@ function kwStatusExtraProfile(room) {
     return "프로필 안내 사진: " + kwPhotoPath() + " (이 방 마지막 보내기: " + (kwPhotoLast[room] || "아직 없음") + ")\n" +
         "마지막 입장: " + (kwJoinLog[room] || "봇이 켜진 뒤 아직 없음") +
         (NICK_RULE_ROOMS.indexOf(room) !== -1 ? "\n말할 때 오픈프로필 안내: " + (kwOn(room, "profile") ? "켜짐" : "꺼짐") + " (마지막: " + (kwNagLast[room] || "아직 없음") + ")" +
-        "\n정각 호출 (" + KW_HOURS.join("·") + "시): " + (kwOn(room, "hour") ? "켜짐" : "꺼짐") + " (마지막: " + (kwHourLast[room] || "아직 없음") + ")" : "");
+        "\n정각 호출 (" + KW_HOURS.join("·") + "시): " + (kwOn(room, "hour") ? "켜짐" : "꺼짐") + " (마지막: " + (kwHourLast[room] || "아직 없음") + ")" +
+        "\n" + kwFixStatus(room) : "");
 }
 
 // ═══════════════ 오픈프로필 안내에서 뺄 사람 (오토봇3, 2026-12-05) ═══════════════
@@ -2844,12 +2848,15 @@ function kwHourTargets(room) {
         if (!name || seen[name] || (mid && seen["#" + mid]) || !kwNameOk(kroom, m) || kwProfileSkip(name)) continue;
         seen[name] = true;
         if (mid) seen["#" + mid] = true;
-        var p = { name: name, open: kwNeedsMainProfile(kwProfileType(m)), nick: !nickRuleOk(room, name) };
+        var pt = kwProfileType(m);
+        var p = { name: name, open: kwNeedsMainProfile(pt), nick: !nickRuleOk(room, name) };
+        try { kwFixUpdate(kroom, room, mid, name, p.nick, pt); } catch (e) {}     // 안 맞으면 적어 두고, 바뀌었으면 감사 인사 (2026-12-08)
         if (!p.open && !p.nick) continue;
         if (p.open) open++;
         if (p.nick) nick++;
         people.push(p);
     }
+    kwFixSave();
     return { people: people, open: open, nick: nick };
 }
 
@@ -2960,6 +2967,126 @@ function kwCallList(title, people, kind) {
     for (var i = 0; i < people.length; i++) if (people[i][kind]) names.push("· " + people[i].name);
     if (!names.length) return title + " 없음";
     return title + " " + names.length + "명\n" + names.join("\n");
+}
+
+// ═══════════════ 규정대로 바꾸면 감사 인사 (오토봇3, 2026-12-08 사용자) ═══════════════
+// 닉네임 양식·오픈프로필이 안 맞는다고 본 사람(말할 때, 정각 호출·/단속 의 멤버 목록)을 감지 기록 fixWait 에 적어 두고,
+// 양식에 맞는 대화명·기본 프로필로 바뀐 것을 보면 그 방에 "OO님 닉네임이 정상적으로 변경되었습니다. 감사합니다."
+// (프로필도 같은 꼴, 둘 다 한꺼번에 바뀌었으면 한 통에 두 줄 — 이름은 바꾼 뒤 대화명). 원래 맞던 사람에겐 아무 말도 안 한다.
+// 카톡은 대화명·프로필을 바꾼 순간을 알려 주지 않는다(카톡 DB 플러그인에도 그런 이벤트가 없다 — 대화 기록에 줄이 안 남아서)
+// → ① 그 사람이 말할 때(kwFixSee) ② 1분마다 멤버 목록(kwFixTick, 본체 시계가 부른다) 에서 본다.
+// 안전장치(사용자와 정함): 기다리는 사람이 있는 방만 목록을 읽고, 읽기가 1초 넘게 걸리면 5분마다로 늦춘다. /감지 에 상태 줄.
+// 목록에 없는 사람은 나간 것으로 보고 지운다(목록이 비어 오면 아무것도 안 바꾼다). 감사 인사 뒤 다시 어기면 다시 기다린다.
+// fixWait = { 방: { 회원 ID: { nick: 양식 안 맞음, open: 오픈프로필, name, at } } }
+var KW_FIX_EVERY = 60000, KW_FIX_SLOW_EVERY = 300000, KW_FIX_SLOW_MS = 1000;
+var kwFixEveryNow = KW_FIX_EVERY;
+var kwFixNext = 0;
+var kwFixLast = {};     // { 방: "12/8 오후 3:24 · 12ms" } 마지막 목록 확인
+var kwFixSaid = {};     // { 방: "12/8 오후 3:24 이름" } 마지막 감사 인사
+var kwFixDirty = false;
+
+function kwFixWait(room) {
+    var st = kwLoad();
+    if (!st.fixWait) st.fixWait = {};
+    if (!st.fixWait[room]) st.fixWait[room] = {};
+    return st.fixWait[room];
+}
+
+function kwFixSave() {
+    if (!kwFixDirty) return;
+    kwFixDirty = false;
+    try { kwSave(); } catch (e) {}
+}
+
+/** 지금 본 모습으로 갱신 — 기다리던 것이 맞게 바뀌었으면 감사 인사. t = 카톡 DB 프로필 종류(모르면 null — 프로필은 판단 안 함) */
+function kwFixUpdate(kroom, room, id, name, nickBad, t) {
+    if (!id || NICK_RULE_ROOMS.indexOf(room) === -1 || kwIsSelf(id)) return;
+    var wait = kwFixWait(room), w = wait[id] || null;
+    if (kwProfileSkip(name)) { if (w) { delete wait[id]; kwFixDirty = true; } return; }
+    var openBad = t !== null && kwNeedsMainProfile(t);
+    var lines = [];
+    if (w && w.nick && !nickBad) lines.push(name + "님 닉네임이 정상적으로 변경되었습니다. 감사합니다.");
+    if (w && w.open && t !== null && !openBad) lines.push(name + "님 프로필이 정상적으로 변경되었습니다. 감사합니다.");
+    var nick = !!nickBad, open = openBad || !!(w && w.open && t === null);
+    if (nick || open) {
+        if (!w || w.nick !== nick || w.open !== open || w.name !== name) {
+            wait[id] = { nick: nick, open: open, name: name, at: (w && w.at) || new Date().getTime() };
+            kwFixDirty = true;
+        }
+    } else if (w) {
+        delete wait[id];
+        kwFixDirty = true;
+    }
+    if (lines.length) {
+        kwSend(kroom, room, lines.join("\n"));
+        kwFixSaid[room] = kwPhotoTime() + " " + name;
+    }
+}
+
+/** 말할 때 (kwMessage 끝) */
+function kwFixSee(kroom, room, user, id, name) {
+    try {
+        if (NICK_RULE_ROOMS.indexOf(room) === -1) return;
+        var t = kwProfileType(user);
+        if (t === null) t = kwProfileType(kwFindMember(kroom, id, null));
+        kwFixUpdate(kroom, room, id, name, !nickRuleOk(room, name), t);
+        kwFixSave();
+    } catch (e) { kwLastErr = "감사 인사: " + e; }
+}
+
+function kwFixCount(wait) {
+    var n = 0;
+    for (var k in wait) if (wait.hasOwnProperty(k)) n++;
+    return n;
+}
+
+/** 1분마다 (느리면 5분마다) — 기다리는 사람이 있는 방의 멤버 목록에서 바뀐 것을 찾는다 */
+function kwFixTick(now) {
+    if (now < kwFixNext) return;
+    kwFixNext = now + kwFixEveryNow;
+    var st = kwLoad();
+    if (!st.fixWait) return;
+    var read = false, slow = false;
+    for (var i = 0; i < NICK_RULE_ROOMS.length; i++) {
+        var room = NICK_RULE_ROOMS[i], wait = st.fixWait[room];
+        if (!wait || !kwFixCount(wait)) continue;
+        var kroom = kwRooms[room];
+        if (!kroom) continue;
+        var t0 = new Date().getTime(), members = [];
+        try { members = kwList(kroom.getMembers()); } catch (e) { kwFixLast[room] = kwPhotoTime() + " 멤버 목록 오류: " + e; continue; }
+        var dt = new Date().getTime() - t0;
+        read = true;
+        if (dt > KW_FIX_SLOW_MS) slow = true;
+        kwFixLast[room] = kwPhotoTime() + " · " + dt + "ms";
+        if (!members.length) continue;
+        var byId = {};
+        for (var j = 0; j < members.length; j++) {
+            var m = members[j];
+            if (m && kwStr(m.id)) byId[kwStr(m.id)] = m;
+        }
+        for (var id in wait) {
+            if (!wait.hasOwnProperty(id)) continue;
+            var mm = byId[id];
+            if (!mm) { delete wait[id]; kwFixDirty = true; continue; }     // 나간 사람
+            if (!kwNameOk(kroom, mm)) continue;
+            var nm = kwStr(mm.name).trim();
+            if (!nm) continue;
+            try { kwFixUpdate(kroom, room, id, nm, !nickRuleOk(room, nm), kwProfileType(mm)); } catch (e) { kwLastErr = "감사 인사: " + e; }
+        }
+    }
+    if (read) {
+        kwFixEveryNow = slow ? KW_FIX_SLOW_EVERY : KW_FIX_EVERY;
+        kwFixNext = now + kwFixEveryNow;
+    }
+    kwFixSave();
+}
+
+/** /감지 한 줄 */
+function kwFixStatus(room) {
+    var wait = (kwLoad().fixWait || {})[room] || {};
+    return "바꾸면 감사 인사: 기다리는 사람 " + kwFixCount(wait) + "명 · " +
+        (kwFixEveryNow === KW_FIX_EVERY ? "1분" : "5분 (목록 읽기가 느려서)") + "마다 확인" +
+        " (마지막 확인: " + (kwFixLast[room] || "아직 없음") + " · 마지막 인사: " + (kwFixSaid[room] || "아직 없음") + ")";
 }
 
 // ═══════════════ /닉변감지 날짜별 (오토봇3, 2026-12-06) ═══════════════

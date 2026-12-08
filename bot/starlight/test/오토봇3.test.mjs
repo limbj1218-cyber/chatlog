@@ -393,7 +393,7 @@ t("안내 사진은 안 보냄", roomMedia.length === 0, roomMedia);
 r = kev("onKakaoMessage", "오토3프프", { message: KMP(81, "오픈영희", "프반에서", 16) });
 t("오토3프프 에서도", r === NAG("오토3프프", "오픈영희"), r);
 r = kev("onKakaoMessage", "오토3", { message: KMP(80, "오픈철수", "바꿨어요", 1) });
-t("기본 프로필로 바꾸면 안내 안 함", r === "", r);
+t("기본 프로필로 바꾸면 안내 대신 감사 인사 (2026-12-08)", r === "오토3|오픈철수님 프로필이 정상적으로 변경되었습니다. 감사합니다.", r);
 t("닉네임 프로필(2)도 안내 안 함", kev("onKakaoMessage", "오토3", { message: KMP(82, "닉프학생", "안녕", 2) }) === "");
 t("프로필 모르면 안내 안 함", kev("onKakaoMessage", "오토3", { message: KM(83, "모름학생", "안녕") }) === "");
 // 메시지에 프로필이 없으면 멤버 목록에서 찾는다
@@ -719,6 +719,70 @@ const selfRoom = HR("오토3", [KMEM(120, "봇계정", 16), KMEM(91, "영희", 1
 main.onKakaoMessage({ room: selfRoom, message: KMP(91, "영희", "안녕", 1) });
 r = await hourAt(12, "22:00");
 t("정각 호출: 봇 자신은 안 부름 · 같은 사람은 한 번만", only(r, "오토3").length === 1 && r.join("\n").indexOf("봇계정님") === -1, r);
+
+// ── 14. 규정대로 바꾸면 감사 인사 — 말할 때·1분마다 멤버 목록 (2026-12-08 사용자) ──
+{
+    const THN = (nm) => nm + "님 닉네임이 정상적으로 변경되었습니다. 감사합니다.";
+    const THP = (nm) => nm + "님 프로필이 정상적으로 변경되었습니다. 감사합니다.";
+    let fixList = [], reads = 0, slowMs = 0;
+    const fixRoom = Object.assign(kroom("오토3"), { getMembers: () => { reads++; if (slowMs) setNow(Date.now() + slowMs); return jl(fixList); } });
+    const talk = (id, nm, pt, text) => { sent = []; main.onKakaoMessage({ room: fixRoom, message: KMP(id, nm, text || "안녕", pt) }); return sent.join("\n"); };
+    const has = (x, y) => x.indexOf(y) !== -1;
+    const tick1 = async () => { min1(); sent = []; tick(); await flush(); return sent.join("\n"); };
+    setNow(kstAt(13, "10:00"));
+    fixList = [KMEM(140, "김@희(희)", 1)];
+    t("감사 인사: 원래 맞던 사람에겐 없음", !has(talk(140, "김@희(희)", 1), "감사합니다"));
+    // 말할 때 — 둘 다 안 맞던 사람이 둘 다 바꾸고 말하면 한 통에 두 줄 (이름은 바꾼 뒤 대화명)
+    talk(141, "철수", 16); min1();
+    r = talk(141, "김@수(철수)", 1, "바꿨어요");
+    t("감사 인사: 말할 때 — 둘 다 바꾸면 한 통에 두 줄", has(r, "오토3|" + THN("김@수(철수)") + "\n" + THP("김@수(철수)")), r);
+    min1();
+    t("감사 인사: 한 번만", !has(talk(141, "김@수(철수)", 1, "또"), "감사합니다"));
+    // 닉네임만 먼저, 프로필은 나중에 — 따로 한 번씩
+    talk(142, "민수", 16); min1();
+    r = talk(142, "이@수(민수)", 16, "닉네임만");
+    t("감사 인사: 닉네임만 바꾸면 닉네임만", has(r, "오토3|" + THN("이@수(민수)")) && !has(r, "프로필이 정상"), r);
+    min1();
+    r = talk(142, "이@수(민수)", 1, "프로필도");
+    t("감사 인사: 프로필은 나중에 따로", has(r, "오토3|" + THP("이@수(민수)")) && !has(r, "닉네임이 정상"), r);
+    // 다시 어기면 다시 기다렸다가 또 인사
+    min1(); talk(141, "철수", 1, "이름 되돌림"); min1();
+    r = talk(141, "김@수(철수)", 1, "다시 바꿈");
+    t("감사 인사: 다시 어겼다 고치면 또 인사 (닉네임만)", has(r, "오토3|" + THN("김@수(철수)")) && !has(r, "프로필이 정상"), r);
+    // 1분마다 멤버 목록 — 말하지 않아도. 나간 사람은 지운다
+    fixList = [KMEM(143, "영수", 16), KMEM(144, "나감", 16)];
+    talk(143, "영수", 16); talk(144, "나감", 16);
+    fixList = [KMEM(143, "박@수(영수)", 1)];
+    r = await tick1();
+    t("감사 인사: 1분마다 멤버 목록에서 바뀐 걸 보고", r === "오토3|" + THN("박@수(영수)") + "\n" + THP("박@수(영수)"), r);
+    r = await tick1();
+    t("감사 인사: 목록에서도 한 번만", r === "", r);
+    r = say("x", "/감지", "오토3");
+    t("감사 인사: /감지 줄 (나간 사람은 빠짐)", has(r, "바꾸면 감사 인사: 기다리는 사람 0명 · 1분마다 확인 (마지막 확인: ") && has(r, "마지막 인사: ") && has(r, "박@수(영수)"), r);
+    reads = 0; await tick1();
+    t("감사 인사: 기다리는 사람이 없으면 목록을 안 읽음", reads === 0, reads);
+    // 정각 호출로 부른 사람도 (멤버 목록에서 적어 둔다)
+    fixList = [KMEM(147, "정각학생", 16)];
+    setNow(kstAt(14, "13:00")); sent = []; tick(); await flush(); await flush();
+    t("감사 인사: 정각 호출", has(sent.join("\n"), "오토3|정각학생님, "), sent);
+    fixList = [KMEM(147, "최@생(정각)", 1)];
+    r = await tick1();
+    t("감사 인사: 정각 호출로 부른 사람이 바꾸면", r === "오토3|" + THN("최@생(정각)") + "\n" + THP("최@생(정각)"), r);
+    // 제외 사람은 기다리지 않는다
+    fixList = [KMEM(148, "[조교] 후파", 16)];
+    talk(148, "[조교] 후파", 16);
+    t("감사 인사: 제외 사람은 안 기다림", has(say("x", "/감지", "오토3"), "기다리는 사람 0명"));
+    // 목록 읽기가 1초 넘게 걸리면 5분마다로
+    fixList = [KMEM(149, "느림", 16)];
+    talk(149, "느림", 16);
+    slowMs = 1500; reads = 0; await tick1(); slowMs = 0;
+    t("감사 인사: 느리면 5분마다", reads === 1 && has(say("x", "/감지", "오토3"), "5분 (목록 읽기가 느려서)마다 확인"), reads);
+    reads = 0; await tick1();
+    t("감사 인사: 느린 동안 1분 뒤엔 안 읽음", reads === 0, reads);
+    setNow(Date.now() + 5 * 60000); reads = 0; sent = []; tick(); await flush();
+    t("감사 인사: 5분 뒤 다시 읽고, 빠르면 1분마다로", reads === 1 && has(say("x", "/감지", "오토3"), "기다리는 사람 1명 · 1분마다 확인"), reads);
+    t("감사 인사: 기다리는 사람은 폰 파일에", JSON.parse(fs.readFileSync(path.join(PROJ, "data", "auto3_kakao.json"), "utf8")).fixWait["오토3"]["149"].open === true);
+}
 
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });
