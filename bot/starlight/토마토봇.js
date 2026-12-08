@@ -4,7 +4,7 @@
  *
  *  ◆ 명령어
  *    제련가즈아 / 재련가즈아 → 재련 시도 (하루 2회)
- *    /랭킹                    → 이 방 주간 채팅 랭킹 1·2·3등 (2026-12-08)
+ *    /랭킹                    → 지난주 채팅 랭킹 1·2·3등 + 이번 주 현재 1위 (2026-12-08)
  *    /제련                    → 이 방 참여자들의 재련 랭킹 (재련을 켰을 때만)
  *    /확률                    → 단계별 [성공, 유지, 하락, 파괴] 확률표 (누구나)
  *    (수리 문구)              → 장비가 파괴되면 봇이 알려주는 문구를 그대로 외치면 복구
@@ -48,7 +48,7 @@
  */
 export default function tomatoBody(__ROOMS__, __ADMINS__, __PLAT__) {
 var scriptName = "토마토봇";
-var BOT_VER = "1208-1s9";
+var BOT_VER = "1208-2s9";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["토마토"];
@@ -1294,7 +1294,7 @@ var MANUAL_TEXT = [
     "부적이 있으면 다음 재련은 100% 성공! (쓰면 사라져요)",
     "",
     "🏆 채팅 랭킹 (누구나)",
-    "/랭킹 — 이번 주 채팅 1·2·3등 (월요일 0시에 새로 시작)",
+    "/랭킹 — 지난주 채팅 1·2·3등 + 이번 주 현재 1위 (월요일 0시에 새 주)",
     "",
     "📝 명령어 등록 (누구나)",
     "/등록 명령어 할말 — 예) /등록 공지 오늘 8시에 모여요",
@@ -2857,9 +2857,10 @@ function handleLotto(room, raw, key, name) {
     return lottoCount(w, key, name, parseInt(a[1], 10), now);
 }
 
-// ── 주간 채팅 랭킹 (2026-12-08 사용자: 토마토 방에 채팅랭킹제 — /랭킹 = 이번 주 1·2·3등) ──
+// ── 주간 채팅 랭킹 (2026-12-08 사용자: 토마토 방에 채팅랭킹제 — /랭킹 = 지난주 1·2·3등 + 이번 주 지금 1위) ──
 // 월요일 0시(한국 시간)부터 일요일까지 그 방에서 말한 개수를 사람(uKey)별로 센다. "/" 로 시작하는 명령은 세지 않는다.
-// 주가 바뀌면 그 주 1·2·3등을 last 에 남기고 새로 센다 (/랭킹 아래에 "지난주" 로 보여준다). 같은 개수면 같은 등수.
+// 주가 바뀌면 그 주 1·2·3등을 last 에 남기고 새로 센다. /랭킹 은 그 지난주 순위를 보여주고 이번 주는 "현재 1위는 OO님" 만
+// (2026-12-08 사용자 — 처음엔 이번 주 1·2·3등이었다). 같은 개수면 같은 등수.
 // 데이터 파일 chatRank = { 방: { week: 월요일 0시(ms), counts: { 사람키: 개수 }, last: { week, top: [[사람키, 개수, 등수]…] } } }
 // 저장은 메시지마다 하지 않고 1분에 한 번까지(chatSaveSoon) — 밀린 것은 알림 시계(alarmTick)가 저장한다.
 // 재련 랭킹은 /제련 으로 옮겼다 (재련은 꺼 둔 상태 — REFINE_ON).
@@ -2930,30 +2931,41 @@ function chatWeekLabel(ms) {
     return (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + " (월)";
 }
 
-/** /랭킹 — 이번 주 1·2·3등 + 물어본 사람의 순위 + 지난주 1·2·3등 */
+/** M/D */
+function chatDayLabel(ms) {
+    var d = new Date(Number(ms) + KST_MS);
+    return (d.getUTCMonth() + 1) + "/" + d.getUTCDate();
+}
+
+/** 이름들을 "A님·B님" 으로 */
+function chatNames(list) {
+    var out = [];
+    for (var i = 0; i < list.length; i++) out.push(displayName(list[i][0]) + "님");
+    return out.join("·");
+}
+
+/** /랭킹 — 지난주 1·2·3등 + 이번 주는 지금 1위만 (2026-12-08 사용자) */
 function chatRankText(room, uKey, now) {
     var cr = chatRankRoom(room, now);
-    var all = chatRankList(cr.counts, 0);
-    var lines = ["🏆 이번 주 채팅 랭킹 (" + chatWeekLabel(cr.week) + " ~)"];
-    var shown = 0, mine = null;
-    for (var i = 0; i < all.length; i++) {
-        if (all[i][0] === uKey) mine = all[i];
-        if (all[i][2] > CHAT_RANK_TOP) continue;
-        lines.push(CHAT_MEDALS[all[i][2] - 1] + " " + all[i][2] + "등 " + displayName(all[i][0]) + " — " + all[i][1] + "개");
-        shown++;
-    }
-    if (!shown) lines.push("아직 이번 주 채팅이 없어요.");
-    if (mine && mine[2] > CHAT_RANK_TOP) lines.push("📍 " + displayName(uKey) + "님은 " + mine[2] + "등 (" + mine[1] + "개)");
-    if (cr.last && cr.last.top && cr.last.top.length) {
-        var lw = Number(cr.last.week) === cr.week - 7 * DAY_MS ? "지난주" : chatWeekLabel(cr.last.week) + " 주";
-        var parts = [];
-        for (var j = 0; j < cr.last.top.length; j++) {
-            var e = cr.last.top[j];
-            parts.push(CHAT_MEDALS[e[2] - 1] + " " + displayName(e[0]) + " (" + e[1] + "개)");
+    var lines = [];
+    var last = cr.last && cr.last.top && cr.last.top.length ? cr.last : null;
+    if (last) {
+        var lw = Number(last.week);
+        var title = lw === cr.week - 7 * DAY_MS ? "지난주" : chatWeekLabel(lw) + " 주";
+        lines.push("🏆 " + title + " 채팅 랭킹 (" + chatDayLabel(lw) + " ~ " + chatDayLabel(lw + 6 * DAY_MS) + ")");
+        for (var j = 0; j < last.top.length; j++) {
+            var e = last.top[j];
+            lines.push(CHAT_MEDALS[e[2] - 1] + " " + e[2] + "등 " + displayName(e[0]) + " — " + e[1] + "개");
         }
-        lines.push("", lw + ": " + parts.join(" · "));
+    } else {
+        lines.push("🏆 지난주 채팅 랭킹", "지난주 기록이 없어요.");
     }
-    lines.push("", "※ 월요일 0시에 새로 시작 · / 명령은 안 세요");
+    var first = [], all = chatRankList(cr.counts, 1);
+    for (var i = 0; i < all.length; i++) first.push(all[i]);
+    lines.push("");
+    if (first.length) lines.push("📊 이번 주 현재 1위는 " + chatNames(first) + "입니다 (" + first[0][1] + "개)");
+    else lines.push("📊 이번 주는 아직 채팅이 없어요.");
+    lines.push("", "※ 월요일 0시에 새 주 시작 · / 명령은 안 세요");
     return lines.join("\n");
 }
 
