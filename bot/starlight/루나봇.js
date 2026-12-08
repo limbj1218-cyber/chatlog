@@ -4,7 +4,8 @@
  *
  *  ◆ 명령어
  *    제련가즈아 / 재련가즈아 → 재련 시도 (하루 2회)
- *    /랭킹                    → 이 방 참여자들의 재련 랭킹
+ *    /랭킹                    → 지난주 채팅 랭킹 1·2·3등 + 이번 주 현재 1위 (2026-12-08)
+ *    /제련                    → 이 방 참여자들의 재련 랭킹
  *    /확률                    → 단계별 [성공, 유지, 하락, 파괴] 확률표 (누구나)
  *    (수리 문구)              → 장비가 파괴되면 봇이 알려주는 문구를 그대로 외치면 복구
  *    /등록 명령어 할말        → 명령어 등록 (누구나, /등록_명령어_할말 도 된다)
@@ -45,7 +46,7 @@
  */
 export default function lunaBody(__ROOMS__, __ADMINS__, __PLAT__) {
 var scriptName = "루나봇";
-var BOT_VER = "1207-1s9";
+var BOT_VER = "1208-1s9";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["루나"];
@@ -118,6 +119,7 @@ function loadData() {
         people: parsed.people || {},              // { "#h:해시": { name: 최초 대화명, last: 최근 대화명 } } (절대 화면에 안 나감)
         fondue: parsed.fondue || {},              // { 사람키: { has, word, date, count } } 퐁듀부적
         fonduePct: parsed.fonduePct || {},        // { 방: % } 퐁듀부적 확률 (/퐁듀 20, 없으면 FONDUE_PCT)
+        chatRank: parsed.chatRank || {},          // { 방: { week, counts: { 사람키: 개수 }, last } } 주간 채팅 랭킹
         roomUsers: rooms
     };
 }
@@ -138,6 +140,7 @@ var appliedFixes = store.appliedFixes;
 var alarms = store.alarms;
 var fondue = store.fondue;
 var fonduePct = store.fonduePct;
+var chatRank = store.chatRank;
 
 /** 이 방에서 기록 없는 사람이 시작하는 재련값 (/전부_ 로 정한다, 기본 0 — 2026-11-23 전엔 1) */
 function roomStart(room) {
@@ -166,6 +169,9 @@ function saveData() {
     out.alarms = alarms;
     out.fondue = fondue;
     out.fonduePct = fonduePct;
+    out.chatRank = chatRank;
+    chatDirty = false;
+    chatSavedAt = new Date().getTime();
     try { __LUNA_DATA__ = out; } catch (e) {}       // 파일 저장이 막혀도 메모리에는 유지
     fileWrite(DATA_FILE, JSON.stringify(out));
 }
@@ -538,6 +544,13 @@ function mergeNameInto(name, key) {
         if (!fondue[key] || (fondue[name] && fondue[name].has && !fondue[key].has)) fondue[key] = fondue[name];
         delete fondue[name];
     }
+    for (var cr in chatRank) {             // 주간 채팅 랭킹 개수도 합친다
+        var cc = chatRank.hasOwnProperty(cr) && chatRank[cr] ? chatRank[cr].counts : null;
+        if (cc && cc.hasOwnProperty(name)) {
+            cc[key] = (Number(cc[key]) || 0) + Number(cc[name]);
+            delete cc[name];
+        }
+    }
     for (var r in roomUsers) {
         if (roomUsers.hasOwnProperty(r) && roomUsers[r] && roomUsers[r][name]) {
             delete roomUsers[r][name];
@@ -762,7 +775,7 @@ function handleSetAll(room, raw, sender) {
 // 명령어 쪽엔 "_" 를 못 쓰지만(첫 "_" 에서 끊는다) 할말 쪽 "_"·줄바꿈은 그대로 남는다.
 // ※ "/삭제"(관리자 재련값 초기화)와 헷갈리지 않게 지우기는 꼭 "/삭제_" 로 받는다.
 // ※ 봇이 이미 쓰는 말(재련가즈아·/랭킹 등)은 등록을 거절한다 — 등록해도 절대 응답할 수 없어서.
-var RESERVED = ["재련가즈아", "제련가즈아", "/재련가즈아", "/제련가즈아", "/랭킹", "/확률", "/초기화", "/삭제", "/리스트"];
+var RESERVED = ["재련가즈아", "제련가즈아", "/재련가즈아", "/제련가즈아", "/랭킹", "/제련", "/확률", "/초기화", "/삭제", "/리스트"];
 
 // 고정 응답 — 폰 파일(등록분)과 달리 코드에 있어서 앱을 지우거나 폰을 바꿔도 남는다.
 // 메시지 전체가 정확히 일치할 때만(앞뒤 공백만 무시) 답한다. 같은 이름은 /등록_ 으로 못 넣는다.
@@ -1267,7 +1280,7 @@ var MANUAL_TEXT = [
     "(제련가즈아 · /재련가즈아 로 쳐도 돼요)",
     "4단계부터는 파괴될 수도 있어요 💥",
     "/확률 — 단계별 성공·유지·하락·파괴 확률",
-    "/랭킹 — 이 방 재련 순위",
+    "/제련 — 이 방 재련 순위",
     "",
     "🛠️ 파괴됐을 때",
     "재련가즈아를 치면 수리 문구를 알려줘요. 그 문구를 그대로 외치면 복구!",
@@ -1277,6 +1290,9 @@ var MANUAL_TEXT = [
     "퐁듀부적 — 외칠 문구를 알려줘요. 그대로 외치면 확률로 부적 획득 (기본 10%)",
     "/퐁듀 — 지금 퐁듀부적 확률 보기",
     "부적이 있으면 다음 재련은 100% 성공! (쓰면 사라져요)",
+    "",
+    "🏆 채팅 랭킹 (누구나)",
+    "/랭킹 — 지난주 채팅 1·2·3등 + 이번 주 현재 1위 (월요일 0시에 새 주)",
     "",
     "📝 명령어 등록 (누구나)",
     "/등록 명령어 할말 — 예) /등록 공지 오늘 8시에 모여요",
@@ -2607,6 +2623,7 @@ function handleAlarm(room, raw, uKey) {
 /** 시계 한 번 — 때가 된 알림을 보낸다. 시험에서도 직접 부른다 */
 function alarmTick(now) {
     alarmLastTick = now;
+    if (chatDirty && now - chatSavedAt >= CHAT_SAVE_MS) { try { saveData(); } catch (e) {} }   // 밀린 채팅 랭킹 저장
     var changed = false;
     for (var room in alarms) {
         if (!alarms.hasOwnProperty(room)) continue;
@@ -2835,6 +2852,118 @@ function handleLotto(room, raw, key, name) {
     return lottoCount(w, key, name, parseInt(a[1], 10), now);
 }
 
+// ── 주간 채팅 랭킹 (2026-12-08 사용자: 루나 방에도 토마토와 똑같이 — /랭킹 = 지난주 1·2·3등 + 이번 주 지금 1위) ──
+// 월요일 0시(한국 시간)부터 일요일까지 그 방에서 말한 개수를 사람(uKey)별로 센다. "/" 로 시작하는 명령은 세지 않는다.
+// 주가 바뀌면 그 주 1·2·3등을 last 에 남기고 새로 센다. /랭킹 은 그 지난주 순위를 보여주고 이번 주는 "현재 1위는 OO님" 만
+// (2026-12-08 사용자 — 처음엔 이번 주 1·2·3등이었다). 같은 개수면 같은 등수.
+// 데이터 파일 chatRank = { 방: { week: 월요일 0시(ms), counts: { 사람키: 개수 }, last: { week, top: [[사람키, 개수, 등수]…] } } }
+// 저장은 메시지마다 하지 않고 1분에 한 번까지(chatSaveSoon) — 밀린 것은 알림 시계(alarmTick)가 저장한다.
+// 재련 랭킹은 /제련 으로 옮겼다.
+var CHAT_RANK_TOP = 3;
+var CHAT_SAVE_MS = 60000;
+var CHAT_MEDALS = ["🥇", "🥈", "🥉"];
+var chatDirty = false, chatSavedAt = 0;
+
+/** 그 시각이 든 주의 월요일 0시 (한국 시간, ms) */
+function kstWeekStart(t) {
+    var d = kstDayStart(t);
+    var dow = new Date(d + KST_MS).getUTCDay();      // 0=일
+    return d - ((dow + 6) % 7) * DAY_MS;
+}
+
+/** 이 방의 이번 주 집계 (주가 바뀌었으면 지난 주 순위를 남기고 새로) */
+function chatRankRoom(room, now) {
+    var wk = kstWeekStart(now);
+    var cr = chatRank[room];
+    if (!cr || typeof cr !== "object") cr = chatRank[room] = { week: wk, counts: {} };
+    if (!cr.counts) cr.counts = {};
+    if (cr.week !== wk) {
+        var top = chatRankList(cr.counts, CHAT_RANK_TOP);
+        if (top.length) cr.last = { week: cr.week, top: top };
+        cr.week = wk;
+        cr.counts = {};
+        chatDirty = true;
+    }
+    return cr;
+}
+
+/** [[사람키, 개수, 등수]…] 많은 순 — 같은 개수면 같은 등수. maxRank 를 주면 그 등수까지만 */
+function chatRankList(counts, maxRank) {
+    var arr = [];
+    for (var k in counts) {
+        if (counts.hasOwnProperty(k) && Number(counts[k]) > 0) arr.push([k, Number(counts[k])]);
+    }
+    arr.sort(function (a, b) {
+        if (b[1] !== a[1]) return b[1] - a[1];
+        var x = displayName(a[0]), y = displayName(b[0]);
+        return x < y ? -1 : (x > y ? 1 : 0);
+    });
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+        var rank = (i > 0 && arr[i][1] === arr[i - 1][1]) ? out[i - 1][2] : i + 1;
+        if (maxRank && rank > maxRank) break;
+        out.push([arr[i][0], arr[i][1], rank]);
+    }
+    return out;
+}
+
+/** 말 한 마디를 센다 ("/" 명령은 빼고) */
+function chatCount(room, uKey, raw, now) {
+    if (!raw || raw.charAt(0) === "/") return;
+    var cr = chatRankRoom(room, now);
+    cr.counts[uKey] = (Number(cr.counts[uKey]) || 0) + 1;
+    chatSaveSoon(now);
+}
+
+function chatSaveSoon(now) {
+    chatDirty = true;
+    if (now - chatSavedAt >= CHAT_SAVE_MS) saveData();
+}
+
+/** 12/7 (월) */
+function chatWeekLabel(ms) {
+    var d = new Date(Number(ms) + KST_MS);
+    return (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + " (월)";
+}
+
+/** M/D */
+function chatDayLabel(ms) {
+    var d = new Date(Number(ms) + KST_MS);
+    return (d.getUTCMonth() + 1) + "/" + d.getUTCDate();
+}
+
+/** 이름들을 "A님·B님" 으로 */
+function chatNames(list) {
+    var out = [];
+    for (var i = 0; i < list.length; i++) out.push(displayName(list[i][0]) + "님");
+    return out.join("·");
+}
+
+/** /랭킹 — 지난주 1·2·3등 + 이번 주는 지금 1위만 (2026-12-08 사용자) */
+function chatRankText(room, uKey, now) {
+    var cr = chatRankRoom(room, now);
+    var lines = [];
+    var last = cr.last && cr.last.top && cr.last.top.length ? cr.last : null;
+    if (last) {
+        var lw = Number(last.week);
+        var title = lw === cr.week - 7 * DAY_MS ? "지난주" : chatWeekLabel(lw) + " 주";
+        lines.push("🏆 " + title + " 채팅 랭킹 (" + chatDayLabel(lw) + " ~ " + chatDayLabel(lw + 6 * DAY_MS) + ")");
+        for (var j = 0; j < last.top.length; j++) {
+            var e = last.top[j];
+            lines.push(CHAT_MEDALS[e[2] - 1] + " " + e[2] + "등 " + displayName(e[0]) + " — " + e[1] + "개");
+        }
+    } else {
+        lines.push("🏆 지난주 채팅 랭킹", "지난주 기록이 없어요.");
+    }
+    var first = [], all = chatRankList(cr.counts, 1);
+    for (var i = 0; i < all.length; i++) first.push(all[i]);
+    lines.push("");
+    if (first.length) lines.push("📊 이번 주 현재 1위는 " + chatNames(first) + "입니다 (" + first[0][1] + "개)");
+    else lines.push("📊 이번 주는 아직 채팅이 없어요.");
+    lines.push("", "※ 월요일 0시에 새 주 시작 · / 명령은 안 세요");
+    return lines.join("\n");
+}
+
 function response(room, msg, sender, isGroupChat, replier, who) {
     try {
         if (ROOMS.indexOf(room) === -1) return;
@@ -2857,6 +2986,7 @@ function response(room, msg, sender, isGroupChat, replier, who) {
         // 이 방에서 말한 사람 기록 (랭킹 집계용)
         if (!roomUsers[room]) roomUsers[room] = {};
         roomUsers[room][uKey] = true;
+        chatCount(room, uKey, raw, new Date().getTime());     // 주간 채팅 랭킹
 
         // ── 조용히해 (관리자) — 걸린 사람이 말하면 "조용히해" 한마디 (그 말은 아래에서 평소처럼 처리) ──
         var shushReply = handleShush(room, raw, sender);
@@ -2904,6 +3034,9 @@ function response(room, msg, sender, isGroupChat, replier, who) {
 
         // ── 사용법 (누구나) ──
         if (raw === "/메뉴얼" || raw === "/매뉴얼") return replier.reply(MANUAL_TEXT);
+
+        // ── 주간 채팅 랭킹 (누구나, 2026-12-08) — 재련 랭킹은 /제련 ──
+        if (raw === "/랭킹") return replier.reply(chatRankText(room, uKey, new Date().getTime()));
 
         // ── 닉변 감지 (누구나) ──
         if (raw === "/닉변감지") return replier.reply(nickWatchText(room));
@@ -3015,8 +3148,8 @@ function response(room, msg, sender, isGroupChat, replier, who) {
             }
         }
 
-        // ── 랭킹 ──
-        if (msg === "/랭킹") {
+        // ── 재련 랭킹 (2026-12-08 부터 /제련 — /랭킹 은 주간 채팅 랭킹) ──
+        if (msg === "/제련") {
             var inRoom = roomUsers[room] || {};
             var arr = [];
             for (user in userData) {

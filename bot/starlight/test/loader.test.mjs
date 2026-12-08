@@ -19,7 +19,8 @@ const BODY_REAL = fs.readFileSync(path.join(SRC, KIND + "봇.js"), "utf8");
 // 토마토봇은 2026-12-07 재련을 꺼 두었다(REFINE_ON = false) — 아래 시험은 켠 본체로 돌리고, 끈 상태는 맨 끝 "9." 에서 본다
 const BODY = KIND === "토마토" ? BODY_REAL.replace("var REFINE_ON = false;", "var REFINE_ON = true;") : BODY_REAL;
 // 토마토봇은 2026-12-08 부터 /랭킹 = 주간 채팅 랭킹, 재련 랭킹은 /제련
-const RANK = KIND === "토마토" ? "/제련" : "/랭킹";
+const CHATRANK = KIND === "토마토" || KIND === "루나";   // 루나도 같은 날 (2026-12-08)
+const RANK = CHATRANK ? "/제련" : "/랭킹";
 
 let ok = 0, bad = 0;
 function t(n, c, i) { if (c) ok++; else { bad++; console.log("FAIL", n, i === undefined ? "" : JSON.stringify(i)); } }
@@ -260,7 +261,7 @@ if (KIND === "루나") {
     t("퐁듀부적: 꺼짐 — 반응 없음", say("다은", "퐁듀부적", "HD") === "" && say("다은", "/퐁듀부적", "HD") === "" &&
         say("다은", "퐁듀는 잘생겼다", "HD") === "" && say("철수", "/퐁듀", "H1") === "" && say("후파", "/퐁듀 20", "HX") === "");
     r = say("x", "/메뉴얼", "HX");
-    t("퐁듀부적: 꺼짐 — 메뉴얼에서 빠짐", r.indexOf("퐁듀부적") === -1 && r.indexOf("/퐁듀") === -1 && r.indexOf("수리하면 오늘 재련 기회 +1 🎁\n\n" + (KIND === "토마토" ? "🏆" : "📝")) !== -1, r);
+    t("퐁듀부적: 꺼짐 — 메뉴얼에서 빠짐", r.indexOf("퐁듀부적") === -1 && r.indexOf("/퐁듀") === -1 && r.indexOf("수리하면 오늘 재련 기회 +1 🎁\n\n" + (CHATRANK ? "🏆" : "📝")) !== -1, r);
     r = say("후파", "/초기화", "HX");
     t("퐁듀부적: 꺼짐 — /초기화 문구", r.indexOf("재련 횟수가 초기화") !== -1 && r.indexOf("퐁듀") === -1, r);
     t("퐁듀부적: 꺼져도 등록 거절", say("x", "/등록 퐁듀부적 놀자", "HX").indexOf("등록할 수 없습니다") !== -1);
@@ -362,7 +363,7 @@ if (KIND === "토마토") {
     t("카앙부적: 꺼짐 — 반응 없음", say("다은", "카앙부적", "HD") === "" && say("다은", "/카앙부적", "HD") === "" &&
         say("다은", "카앙은 잘생겼다", "HD") === "" && say("철수", "/카앙", "H1") === "" && say("후파", "/카앙 20", "HX") === "");
     r = say("x", "/메뉴얼", "HX");
-    t("카앙부적: 꺼짐 — 메뉴얼에서 빠짐", r.indexOf("카앙") === -1 && r.indexOf("📝 명령어 등록") !== -1 && r.indexOf("수리하면 오늘 재련 기회 +1 🎁\n\n" + (KIND === "토마토" ? "🏆" : "📝")) !== -1, r);
+    t("카앙부적: 꺼짐 — 메뉴얼에서 빠짐", r.indexOf("카앙") === -1 && r.indexOf("📝 명령어 등록") !== -1 && r.indexOf("수리하면 오늘 재련 기회 +1 🎁\n\n" + (CHATRANK ? "🏆" : "📝")) !== -1, r);
     r = say("후파", "/초기화", "HX");
     t("카앙부적: 꺼짐 — /초기화 문구", r.indexOf("재련 횟수가 초기화") !== -1 && r.indexOf("카앙") === -1, r);
     t("카앙부적: 꺼져도 등록 거절", say("x", "/등록 카앙부적 놀자", "HX").indexOf("등록할 수 없습니다") !== -1);
@@ -641,6 +642,50 @@ t("이상한 이벤트도 안 터짐", !threw);
     }
 }
 
+// ── 주간 채팅 랭킹 (2026-12-08 사용자: /랭킹 = 지난주 1·2·3등 + 이번 주 현재 1위, 재련 랭킹은 /제련 — 토마토, 같은 날 루나도) ──
+async function chatRankTests(refineOn) {
+    const RealDateW = Date;
+    let shift = 0;
+    globalThis.Date = class extends RealDateW {
+        constructor(...a) { if (a.length) super(...a); else super(RealDateW.now() + shift); }
+        static now() { return RealDateW.now() + shift; }
+    };
+    const KSTW = 9 * 3600000, DAYW = 86400000;
+    const nowK = RealDateW.now() + KSTW, dow = new RealDateW(nowK).getUTCDay();
+    const monK = Math.floor(nowK / DAYW) * DAYW - ((dow + 6) % 7) * DAYW;      // 이번 주 월요일 0시 (한국 시간 눈금)
+    shift = monK + 14 * DAYW + 3600000 - nowK;                                 // 두 주 뒤 월요일 새벽 1시 — 새 주로 시작
+    const talk = (n, who, id) => { for (let i = 0; i < n; i++) say(who, "말 " + i, id); };
+    r = say("랭가", "/랭킹", "W1");
+    t("채팅 랭킹: 앞 시험 때 한 말은 그 주 순위로 (두 주 전이라 날짜로)", r.indexOf(" (월) 주 채팅 랭킹 (") !== -1 && r.indexOf("🥇 1등 ") !== -1, r);
+    t("채팅 랭킹: 이번 주 아직 없음", r.indexOf("📊 이번 주는 아직 채팅이 없어요.") !== -1, r);
+    talk(12, "랭가", "W1"); talk(8, "랭나", "W2"); talk(8, "랭다", "W3"); talk(3, "랭라", "W4");
+    for (let i = 0; i < 5; i++) say("랭라", "/메뉴얼", "W4");                 // "/" 명령은 안 센다
+    r = say("랭라", "/랭킹", "W4");
+    t("채팅 랭킹: 이번 주는 1위만", r.indexOf("📊 이번 주 현재 1위는 랭가님입니다 (12개)") !== -1 && r.indexOf("랭나") === -1 && r.indexOf("등 랭가") === -1, r);
+    talk(9, "랭라", "W4");                                                     // 랭라 12개 — 1위가 둘
+    r = say("랭라", "/랭킹", "W4");
+    t("채팅 랭킹: 1위가 여럿이면 함께 (/ 명령은 안 셈)", r.indexOf("현재 1위는 랭가님·랭라님입니다 (12개)") !== -1, r);
+    talk(1, "랭라", "W4");
+    // 다음 주 — 지난주 1·2·3등을 보여주고 이번 주는 1위만
+    shift += 7 * DAYW;
+    say("랭다", "안녕", "W3"); say("랭다", "또", "W3");
+    r = say("랭다", "/랭킹", "W3");
+    const mon = new RealDateW(monK + 14 * DAYW), sun = new RealDateW(monK + 20 * DAYW);
+    const md = (d) => (d.getUTCMonth() + 1) + "/" + d.getUTCDate();
+    t("채팅 랭킹: 지난주 머리글 (월 ~ 일)", r.indexOf("🏆 지난주 채팅 랭킹 (" + md(mon) + " ~ " + md(sun) + ")") !== -1, r);
+    t("채팅 랭킹: 지난주 1·2·3등 (같은 개수는 같은 등수)", r.indexOf("🥇 1등 랭라 — 13개\n🥈 2등 랭가 — 12개\n🥉 3등 랭나 — 8개\n🥉 3등 랭다 — 8개") !== -1, r);
+    t("채팅 랭킹: 이번 주 현재 1위", r.indexOf("📊 이번 주 현재 1위는 랭다님입니다 (2개)") !== -1, r);
+    // 한 주를 건너뛰면 날짜로 보여준다
+    shift += 14 * DAYW;
+    r = say("랭다", "/랭킹", "W3");
+    t("채팅 랭킹: 지난주가 비었으면 그 전 주를 날짜로", r.indexOf("🏆 " + md(new RealDateW(monK + 21 * DAYW)) + " (월) 주 채팅 랭킹") !== -1 && r.indexOf("🥇 1등 랭다 — 2개") !== -1, r);
+    r = say("랭다", "/제련", "W3");
+    if (refineOn) t("채팅 랭킹: /제련 = 재련 랭킹", r.indexOf("[재련 랭킹]") !== -1 || r.indexOf("현재 재련 기록이 없습니다") !== -1, r);
+    else t("채팅 랭킹: /제련 은 재련 꺼짐이라 무반응", r === "", r);
+    globalThis.Date = RealDateW;
+}
+if (KIND === "루나") await chatRankTests(true);
+
 // ── 9. 토마토봇 재련 끄기 (2026-12-07 사용자: 토마토봇에서 제련 기능 꺼줘) — 진짜 본체(REFINE_ON = false)로 새로 띄워 본다 ──
 if (KIND === "토마토") {
     const PJ9 = path.join(HERE, "proj-refine-off");
@@ -663,47 +708,7 @@ if (KIND === "토마토") {
     r = say("영희", "/등록 모여 8시에 모여요", "R1"); const r2 = say("철수", "모여", "R1");
     t("재련 꺼짐 — 등록은 그대로", r.indexOf("등록") !== -1 && r2.indexOf("8시에 모여요") !== -1, [r, r2]);
     t("재련 꺼짐 — 재련 명령어는 여전히 등록 거절", say("영희", "/등록 재련가즈아 놀자", "R1").indexOf("등록할 수 없습니다") !== -1);
-    // ── 주간 채팅 랭킹 (2026-12-08 사용자: /랭킹 = 지난주 1·2·3등 + 이번 주 현재 1위, 재련 랭킹은 /제련) ──
-    {
-        const RealDateW = Date;
-        let shift = 0;
-        globalThis.Date = class extends RealDateW {
-            constructor(...a) { if (a.length) super(...a); else super(RealDateW.now() + shift); }
-            static now() { return RealDateW.now() + shift; }
-        };
-        const KSTW = 9 * 3600000, DAYW = 86400000;
-        const nowK = RealDateW.now() + KSTW, dow = new RealDateW(nowK).getUTCDay();
-        const monK = Math.floor(nowK / DAYW) * DAYW - ((dow + 6) % 7) * DAYW;      // 이번 주 월요일 0시 (한국 시간 눈금)
-        shift = monK + 14 * DAYW + 3600000 - nowK;                                 // 두 주 뒤 월요일 새벽 1시 — 새 주로 시작
-        const talk = (n, who, id) => { for (let i = 0; i < n; i++) say(who, "말 " + i, id); };
-        r = say("랭가", "/랭킹", "W1");
-        t("채팅 랭킹: 앞 시험 때 한 말은 그 주 순위로 (두 주 전이라 날짜로)", r.indexOf(" (월) 주 채팅 랭킹 (") !== -1 && r.indexOf("🥇 1등 ") !== -1, r);
-        t("채팅 랭킹: 이번 주 아직 없음", r.indexOf("📊 이번 주는 아직 채팅이 없어요.") !== -1, r);
-        talk(12, "랭가", "W1"); talk(8, "랭나", "W2"); talk(8, "랭다", "W3"); talk(3, "랭라", "W4");
-        for (let i = 0; i < 5; i++) say("랭라", "/메뉴얼", "W4");                 // "/" 명령은 안 센다
-        r = say("랭라", "/랭킹", "W4");
-        t("채팅 랭킹: 이번 주는 1위만", r.indexOf("📊 이번 주 현재 1위는 랭가님입니다 (12개)") !== -1 && r.indexOf("랭나") === -1 && r.indexOf("등 랭가") === -1, r);
-        talk(9, "랭라", "W4");                                                     // 랭라 12개 — 1위가 둘
-        r = say("랭라", "/랭킹", "W4");
-        t("채팅 랭킹: 1위가 여럿이면 함께 (/ 명령은 안 셈)", r.indexOf("현재 1위는 랭가님·랭라님입니다 (12개)") !== -1, r);
-        talk(1, "랭라", "W4");
-        // 다음 주 — 지난주 1·2·3등을 보여주고 이번 주는 1위만
-        shift += 7 * DAYW;
-        say("랭다", "안녕", "W3"); say("랭다", "또", "W3");
-        r = say("랭다", "/랭킹", "W3");
-        const mon = new RealDateW(monK + 14 * DAYW), sun = new RealDateW(monK + 20 * DAYW);
-        const md = (d) => (d.getUTCMonth() + 1) + "/" + d.getUTCDate();
-        t("채팅 랭킹: 지난주 머리글 (월 ~ 일)", r.indexOf("🏆 지난주 채팅 랭킹 (" + md(mon) + " ~ " + md(sun) + ")") !== -1, r);
-        t("채팅 랭킹: 지난주 1·2·3등 (같은 개수는 같은 등수)", r.indexOf("🥇 1등 랭라 — 13개\n🥈 2등 랭가 — 12개\n🥉 3등 랭나 — 8개\n🥉 3등 랭다 — 8개") !== -1, r);
-        t("채팅 랭킹: 이번 주 현재 1위", r.indexOf("📊 이번 주 현재 1위는 랭다님입니다 (2개)") !== -1, r);
-        // 한 주를 건너뛰면 날짜로 보여준다
-        shift += 14 * DAYW;
-        r = say("랭다", "/랭킹", "W3");
-        t("채팅 랭킹: 지난주가 비었으면 그 전 주를 날짜로", r.indexOf("🏆 " + md(new RealDateW(monK + 21 * DAYW)) + " (월) 주 채팅 랭킹") !== -1 && r.indexOf("🥇 1등 랭다 — 2개") !== -1, r);
-        r = say("랭다", "/제련", "W3");
-        t("채팅 랭킹: /제련 은 재련 꺼짐이라 무반응", r === "", r);
-        globalThis.Date = RealDateW;
-    }
+    await chatRankTests(false);
     t("재련 꺼짐 — 재련 기록은 남음", Object.keys(JSON.parse(fs.readFileSync(path.join(PJ9, "data", DBFILE), "utf8")).userData || {}).length > 0);
 }
 
