@@ -48,7 +48,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1209-1";
+var BOT_VER = "1209-2";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -887,8 +887,37 @@ function handlePhotoReg(text, replier, room) {
     return true;
 }
 
+// ═══════════════ 점메추·저메추 (2026-12-09 사용자) ═══════════════
+// 오토봇3 의 모든 방에서 메시지 전체가 "점메추"(점심 메뉴 추천)·"저메추"(저녁 메뉴 추천)면 — 앞에 / 를 붙여도 —
+// 목록에서 겹치지 않게 MENU_PICK 개를 무작위로 골라 답한다. 칠 때마다 바뀐다. 이 말들은 /등록_·/사진 으로 못 넣는다(isFixed)
+var MENU_PICK = 3;
+var MENU_LUNCH = ["김치찌개", "된장찌개", "순두부찌개", "부대찌개", "제육볶음", "돈까스", "칼국수", "짜장면", "짬뽕",
+    "비빔밥", "순대국밥", "돼지국밥", "물냉면", "비빔냉면", "쌀국수", "김밥 + 라면", "오므라이스", "카레라이스", "우동",
+    "초밥", "햄버거", "샌드위치", "규동", "마라탕", "갈비탕", "설렁탕", "콩국수", "떡볶이", "쌈밥", "생선구이 정식",
+    "닭갈비", "파스타", "볶음밥", "육개장", "백반", "제육덮밥", "오징어덮밥", "김치볶음밥", "뼈해장국", "회덮밥"];
+var MENU_DINNER = ["삼겹살", "치킨", "피자", "족발", "보쌈", "곱창", "막창", "모둠회", "소고기", "양꼬치", "닭볶음탕",
+    "감자탕", "찜닭", "해물탕", "아귀찜", "낙곱새", "훠궈", "샤브샤브", "스테이크", "돼지갈비", "닭한마리", "부대찌개",
+    "마라샹궈", "오리고기", "곱창전골", "쭈꾸미볶음", "장어구이", "수육", "김치찜", "생선구이", "라멘", "짜장면 + 탕수육",
+    "떡볶이 + 튀김", "닭발", "육회", "대패삼겹살", "쌈밥 정식", "파스타", "초밥", "돈까스"];
+var MENU_WORDS = { "점메추": { title: "🍱 점심 메뉴 추천", list: MENU_LUNCH }, "저메추": { title: "🍽️ 저녁 메뉴 추천", list: MENU_DINNER } };
+
+/** 점메추·저메추 — 답할 말 (아니면 null) */
+function menuText(text) {
+    var w = String(text || "").trim();
+    if (w.charAt(0) === "/") w = w.substring(1);
+    if (!MENU_WORDS.hasOwnProperty(w)) return null;
+    var m = MENU_WORDS[w], pool = m.list.slice(), lines = [];
+    for (var i = 0; i < MENU_PICK && pool.length; i++) {
+        var k = Math.floor(Math.random() * pool.length);
+        lines.push((i + 1) + ". " + pool[k]);
+        pool.splice(k, 1);
+    }
+    return m.title + "\n" + lines.join("\n");
+}
+
 function isFixed(trigger, kind) {
     if (FIXED_MEDIA.hasOwnProperty(trigger)) return true;
+    if (menuText(trigger) !== null) return true;                  // 점메추·저메추
     var rooms = [], seen = {}, i, j;
     if (kind) {
         rooms = kind.rooms;
@@ -2243,6 +2272,10 @@ function response(room, msg, sender, isGroupChat, replier, who) {
                 return;
             }
         }
+
+        // ⑤-2 점메추·저메추 (2026-12-09)
+        var menu = menuText(text);
+        if (menu !== null) { replier.reply(menu); return; }
 
         // ⑤-3 코드에 넣은 고정 사진 응답 (지금은 없음)
         if (handleFixedMedia(text, replier, room)) return;

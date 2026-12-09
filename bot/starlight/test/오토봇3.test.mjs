@@ -788,6 +788,25 @@ t("정각 호출: 봇 자신은 안 부름 · 같은 사람은 한 번만", only
     t("감사 인사: 기다리는 사람은 폰 파일에", JSON.parse(fs.readFileSync(path.join(PROJ, "data", "auto3_kakao.json"), "utf8")).fixWait["오토3"]["149"].open === true);
 }
 
+// ── 15. 점메추·저메추 — 오토봇3 의 모든 방, 메뉴 3개 (2026-12-09 사용자) ──
+for (const rn of ["오토3", "오토3프프", JO]) {
+    for (const [w, head] of [["점메추", "🍱 점심 메뉴 추천"], ["저메추", "🍽️ 저녁 메뉴 추천"], ["/점메추", "🍱 점심 메뉴 추천"]]) {
+        r = say("임@진(후파)", w, rn);
+        const ls = r.slice((rn + "|").length).split("\n");
+        t("메뉴 추천: " + w + " (" + rn + ")", r.indexOf(rn + "|" + head + "\n") === 0 && ls.length === 4 &&
+            /^1\. \S/.test(ls[1]) && /^2\. \S/.test(ls[2]) && /^3\. \S/.test(ls[3]) && new Set(ls.slice(1).map((x) => x.slice(3))).size === 3, r);
+    }
+}
+{
+    const seen = new Set();
+    for (let i = 0; i < 30; i++) seen.add(say("임@진(후파)", "점메추", "오토3"));
+    t("메뉴 추천: 칠 때마다 바뀜", seen.size > 1, seen.size);
+}
+t("메뉴 추천: 다른 말엔 무반응", say("임@진(후파)", "점메추 해줘", "오토3") === "" && say("임@진(후파)", "점메", "오토3") === "");
+t("메뉴 추천: 오토2 에선 무반응", say("임@진(후파)", "점메추", "오토2") === "");
+r = say("철수", "/등록_점메추_아무거나", JO);
+t("메뉴 추천: 그 이름은 등록 거절", r.indexOf("등록했어요") === -1, r);
+
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });
 process.exit(bad ? 1 : 0);
