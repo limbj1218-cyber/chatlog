@@ -48,7 +48,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1208-1";
+var BOT_VER = "1209-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -565,11 +565,19 @@ function regCount() {
     return n;
 }
 
+/**
+ * 이 갈래의 등록분이 이 방에서 반응하는지 — 반응하는 방(rooms) + 넣는 방(from) 자신.
+ * 2026-12-09 사용자: 조교방에서도 조교방에서 등록한 명령어가 오토3·오토3프프 구분 없이 다 나오게 (등록·프반 둘 다, /사진 도)
+ */
+function regReacts(kind, room) {
+    return kind.rooms.indexOf(room) !== -1 || kind.from === room;
+}
+
 /** 이 방에서 실제로 동작하는 등록 개수 */
 function regCountFor(room) {
     var n = 0;
     for (var i = 0; i < REG_KINDS.length; i++) {
-        if (REG_KINDS[i].rooms.indexOf(room) !== -1) n += countOf(REG_KINDS[i]);
+        if (regReacts(REG_KINDS[i], room)) n += countOf(REG_KINDS[i]);
     }
     return n;
 }
@@ -577,7 +585,7 @@ function regCountFor(room) {
 /** 이 방에서 등록분이 하나라도 동작하는지 */
 function regActive(room) {
     for (var i = 0; i < REG_KINDS.length; i++) {
-        if (REG_KINDS[i].rooms.indexOf(room) !== -1) return true;
+        if (regReacts(REG_KINDS[i], room)) return true;
     }
     return false;
 }
@@ -596,7 +604,7 @@ function tableFor(room, withRegs) {
     }
     if (withRegs !== false) {
         for (var i = 0; i < REG_KINDS.length; i++) {
-            if (REG_KINDS[i].rooms.indexOf(room) === -1) continue;
+            if (!regReacts(REG_KINDS[i], room)) continue;
             var regs = regsOf(REG_KINDS[i]);
             // 고정(깃헙) 트리거는 덮어쓰지 않는다
             for (k in regs) if (regs.hasOwnProperty(k) && !out.hasOwnProperty(k)) out[k] = regs[k];
@@ -873,7 +881,7 @@ function photoCommand(room, text, sender, replier) {
 
 /** 등록된 사진 응답 — 보냈으면 true */
 function handlePhotoReg(text, replier, room) {
-    if (PHOTO_REG.rooms.indexOf(room) === -1) return false;
+    if (PHOTO_REG.rooms.indexOf(room) === -1 && room !== PHOTO_REG.from) return false;   // 조교방에서도 (2026-12-09)
     if (!photoRegs().hasOwnProperty(text)) return false;
     sendNamedMedia(replier, room, text);
     return true;
