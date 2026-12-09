@@ -288,15 +288,35 @@ footer { text-align: center; color: var(--sub); font-size: 12.5px; margin-top: 4
       <span class="day-accordion-arrow">▼</span>
       <span class="day-accordion-date">12/9 (수)</span>
     </div>
-    <div class="day-accordion-summary">전체 메시지 106 · 주요 Q&amp;A 2 · 인사이트 3</div>
+    <div class="day-accordion-summary">전체 메시지 648 · 주요 Q&amp;A 4 · 인사이트 6 · 공지 2</div>
   </button>
   <div class="day-accordion-body"><div class="day-accordion-content">
     <div class="stats-bar">
-      <div class="stat-pill"><span class="num">106</span><span class="label">전체 메시지</span></div>
-      <div class="stat-pill"><span class="num">2</span><span class="label">주요 Q&amp;A</span></div>
-      <div class="stat-pill"><span class="num">3</span><span class="label">인사이트</span></div>
+      <div class="stat-pill"><span class="num">648</span><span class="label">전체 메시지</span></div>
+      <div class="stat-pill"><span class="num">4</span><span class="label">주요 Q&amp;A</span></div>
+      <div class="stat-pill"><span class="num">6</span><span class="label">인사이트</span></div>
+      <div class="stat-pill"><span class="num">2</span><span class="label">공지</span></div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">📢</div><div class="section-title">주요 공지</div></div>
+      <div class="insight-card"><div class="insight-emoji">📢</div><div class="insight-body">
+        <h3>디하클 스태프 소다 · 오후 5:18</h3><p>공지방과 사담방 모두 채널톡으로 안내된 양식에 맞게 닉네임을 정확히 변경해 달라고 요청했습니다. 양식은 최@원(제이) 형태이며, 계속 변경하지 않으면 부득이하게 톡방에서 나갔다가 다시 들어와야 하는 번거로움이 생길 수 있다고 안내했습니다.</p>
+        <span class="insight-tag tag-important">중요 공지</span>
+      </div></div>
+      <div class="insight-card"><div class="insight-emoji">📢</div><div class="insight-body">
+        <h3>개발남 노씨(오토워커) · 오후 6:29</h3><p>오토워커 Pre3기 1강이 12/10(목) 19:00에 열린다고 안내했습니다. 쉽게 설명하기 위해 강의자료를 만드느라 채팅을 많이 못 했다며, 수업 이후에 소통을 더 하겠다고 했습니다. 1강의 목표는 각자 영상을 만들어 업로드하는 것입니다.</p>
+        <span class="insight-tag tag-notice">공지</span>
+      </div></div>
     </div>
     <div class="section"><div class="section-header"><div class="section-icon">💬</div><div class="section-title">주요 Q&amp;A</div></div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">카페 가입 닉네임은 어떻게 해야 하나요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">[조교] 아는아이</span></div>
+          <p>카페는 닉네임으로 하시면 된다고 안내했습니다.</p>
+        </div></div>
+      </div>
       <div class="qa-card" onclick="toggleQa(this)">
         <div class="qa-header"><div class="qa-q-icon">Q</div>
           <div class="qa-question">보너스 프로그램을 아직 받지 못했는데 어디서 받나요?</div>
@@ -315,6 +335,15 @@ footer { text-align: center; color: var(--sub); font-size: 12.5px; margin-top: 4
           <p>오늘 새로 나온 것으로 보이며, 나바프로는 없어지는 것 같다는 정보가 공유되었습니다. 아직 써 본 분의 후기는 나오지 않았습니다.</p>
         </div></div>
       </div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">클로드를 지금 미리 구매해 두어야 하나요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">이@용(루리리라) · 이@안(이지안)</span></div>
+          <p>내일 구매하셔도 된다는 답이 달렸습니다.</p>
+        </div></div>
+      </div>
     </div>
     <div class="section"><div class="section-header"><div class="section-icon">💡</div><div class="section-title">인사이트 &amp; 팁</div></div>
       <div class="insight-card"><div class="insight-emoji">🔧</div><div class="insight-body">
@@ -328,6 +357,22 @@ footer { text-align: center; color: var(--sub); font-size: 12.5px; margin-top: 4
       <div class="insight-card"><div class="insight-emoji">💡</div><div class="insight-body">
         <h3>심@환(미미르)</h3><p>첫날은 Q&amp;A가 가장 많이 쏟아지는 날이라 얻어 가는 것이 많다고 했습니다. 다만 여러 사람이 함께 듣는 강의이다 보니 모든 분의 사정을 일일이 맞춰 줄 수는 없다는 점도 짚었습니다.</p>
         <span class="insight-tag tag-info">첫날 Q&amp;A</span>
+      </div></div>
+      <div class="insight-card"><div class="insight-emoji">💡</div><div class="insight-body">
+        <h3>이@용(루리리라) · 이@연(미줌마파워)</h3><p>쇼츠는 단시간에 승부를 봐야 해서 롱폼보다 만들기 어렵게 느껴진다는 경험이 나왔습니다. 이에 쇼츠는 예술병에 걸리지 말고 속도전으로 가볍게 올려야 한다는 강의 내용이 공유되었고, 신@아(오로로)님도 예술적 완성도에 얽매이는 성향은 비즈니스에서는 버려야 한다고 덧붙였습니다.</p>
+        <span class="insight-tag tag-tip">쇼츠 속도전</span>
+      </div></div>
+      <div class="insight-card"><div class="insight-emoji">🛠️</div><div class="insight-body">
+        <h3>심@환(미미르) · 이@연(미줌마파워)</h3><p>미리캔버스 썸네일 템플릿과 웹툰 레퍼런스를 활용해 썸네일을 만들어 본 경험이 공유되었습니다. 미미르님은 클릭률이 오랜만에 17%를 넘었지만 노출 자체가 18에 그쳐 조회수는 낮았다고 했고, 표정과 뼈대 등을 내려받아 쓰는 방식도 좋았다고 전했습니다.</p>
+        <span class="insight-tag tag-tool">썸네일 제작</span>
+      </div></div>
+      <div class="insight-card"><div class="insight-emoji">💡</div><div class="insight-body">
+        <h3>이@안(이지안)</h3><p>역사 채널 영상 하나가 이틀 만에 6만 조회, 시지율 40%로 구독자 200명을 늘렸다고 공유했습니다. 몰락 같은 부정적 소재만 다루면 제재를 받기 쉬워서, 좋은 소식과 섞어 다루면 덜 걸리는 것 같다는 경험담도 덧붙였습니다.</p>
+        <span class="insight-tag tag-tip">채널 운영</span>
+      </div></div>
+      <div class="insight-card"><div class="insight-emoji">💡</div><div class="insight-body">
+        <h3>심@환(미미르) · 장@진(지제이 서울)</h3><p>몰락 소재도 한쪽 정보 전달에 그치지 않고 방향을 다양하게 틀거나, 자료가 매우 좋거나, 커뮤니티처럼 함께 고찰하는 성격으로 접근하는 방식이 좋다는 의견이 나왔습니다. 다채널 운영은 비빌 언덕이 될 채널 하나를 먼저 잘 만들어 놓고 다른 채널에 도전하라는 조언도 있었습니다.</p>
+        <span class="insight-tag tag-tip">다채널 전략</span>
       </div></div>
     </div>
   </div></div>
