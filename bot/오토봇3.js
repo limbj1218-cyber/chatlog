@@ -48,7 +48,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1210-2";
+var BOT_VER = "1211-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -825,11 +825,8 @@ function photoAdd(rest, sender) {
     var regs = photoRegs();
     if (regs.hasOwnProperty(name)) return "「" + name + "」 는 이미 사진으로 등록돼 있어요.\n" + photoFilesText(name);
     if (isFixed(name, PHOTO_REG)) return "「" + name + "」 는 이미 있는 고정 명령어예요. 다른 이름을 써 주세요.";
+    // 글(/등록_·/프반_)로 넣은 이름이어도 받는다 — 그 말을 치면 글 먼저, 사진을 이어서 보낸다 (2026-12-11 사용자: 이지워커 설명+사진)
     var owner = kindHaving(name, PHOTO_REG);
-    if (owner) {
-        return "「" + name + "」 는 이미 " + PREFIX + owner.cmd + " 으로 등록돼 있어요.\n" +
-            "먼저 " + PREFIX + "삭제" + REG_SEP + name + " 하고 다시 해 주세요.";
-    }
     if (photoNames().length >= PHOTO_MAX) return "사진은 " + PHOTO_MAX + "개까지예요. 안 쓰는 걸 먼저 지워 주세요.";
     var f = mediaFind(name);
     if (!f.unknown && !f.files.length) {
@@ -839,7 +836,8 @@ function photoAdd(rest, sender) {
     regs[name] = { at: new Date().getTime(), by: String(sender) };
     if (!savePhotos()) { delete regs[name]; return "폰에 저장을 못 했어요 — 등록하지 않았습니다.\n" + (lastRegErr || ""); }
     return "📷 사진 등록했어요 (" + roomLabels(PHOTO_REG.rooms) + " / " + photoNames().length + "개)\n" +
-        "─────────────\n" + name + "\n  ↓\n" + photoFilesText(name);
+        "─────────────\n" + name + "\n  ↓\n" + photoFilesText(name) +
+        (owner ? "\n\n✍️ " + PREFIX + owner.cmd + " 으로 넣은 글과 사진을 같이 보내요 (글 먼저)" : "");
 }
 
 /** /사진삭제 이름 */
@@ -883,6 +881,9 @@ function photoCommand(room, text, sender, replier) {
 function handlePhotoReg(text, replier, room) {
     if (PHOTO_REG.rooms.indexOf(room) === -1 && room !== PHOTO_REG.from) return false;   // 조교방에서도 (2026-12-09)
     if (!photoRegs().hasOwnProperty(text)) return false;
+    // 같은 이름으로 글(/등록_·/프반_)도 있으면 글 먼저 (2026-12-11 사용자: 이지워커 설명+사진)
+    var table = tableFor(room);
+    if (table.hasOwnProperty(text)) sendReply(replier, table[text]);
     sendNamedMedia(replier, room, text);
     return true;
 }
@@ -2022,10 +2023,7 @@ function regAdd(kind, rest) {
     if (!trigger || !say) return usage;
     if (trigger.charAt(0) === PREFIX) return "명령어는 " + PREFIX + " 로 시작할 수 없어요.";
     if (trigger.charAt(0) === CONTAIN_MARK) return CONTAIN_MARK + " 로 시작하는 이름은 쓸 수 없어요.";
-    if (photoRegs().hasOwnProperty(trigger) && overlaps(kind, PHOTO_REG)) {
-        return "「" + trigger + "」 는 " + PREFIX + "사진 으로 등록된 사진이에요.\n" +
-            "바꾸려면 먼저 " + PREFIX + "사진삭제 " + trigger + " 해 주세요.";
-    }
+    // /사진 으로 넣은 이름이어도 받는다 — 글 먼저, 사진을 이어서 보낸다 (2026-12-11 사용자)
     if (isFixed(trigger, kind)) {
         return "「" + trigger + "」 는 고정 명령어예요.\n" +
             "여기서는 덮어쓸 수 없으니 다른 이름을 써 주세요.";

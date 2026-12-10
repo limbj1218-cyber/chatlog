@@ -474,11 +474,25 @@ for (const rn of ["오토2"]) {
     t("공지사진 은 " + rn + " 에선 무반응", roomMedia.length === 0, roomMedia);
 }
 t("이미 등록된 이름", say("철수", "/사진 공지사진", JO).indexOf("이미 사진으로") !== -1);
+// 같은 이름으로 글과 사진을 둘 다 — 글 먼저, 사진을 이어서 (2026-12-11 사용자: 이지워커 설명+사진)
 r = say("철수", "/등록_공지사진_글", JO);
-t("사진 이름은 글 등록 거절", r.indexOf("사진 으로 등록된") !== -1, r);
+t("사진 이름으로도 글 등록", r.indexOf("등록했어요") !== -1, r);
+roomMedia = []; r = say("영희", "공지사진", "오토3");
+t("같은 이름: 글 먼저 + 사진", r === "오토3|글" && roomMedia.join() === "오토3|" + DL + "공지사진.png", [r, roomMedia]);
+say("철수", "/삭제_공지사진", JO);
+roomMedia = []; r = say("영희", "공지사진", "오토3");
+t("글을 지우면 사진만", r === "" && roomMedia.length === 1, [r, roomMedia]);
 say("철수", "/등록_안내글_hello", JO);
+sdcard = new Set([...sdcard, DL + "안내글.jpg"]);
 r = say("철수", "/사진 안내글", JO);
-t("글로 등록된 이름은 사진 거절", r.indexOf("이미 /등록") !== -1, r);
+t("글로 등록된 이름도 사진 등록 — 같이 보낸다고 안내", r.indexOf("사진 등록했어요") !== -1 && r.indexOf("글과 사진을 같이 보내요") !== -1, r);
+for (const rn of ["오토3프프", JO]) {
+    roomMedia = []; r = say("영희", "안내글", rn);
+    t("글 + 사진 (" + rn + ")", r === rn + "|hello" && roomMedia.join() === rn + "|" + DL + "안내글.jpg", [r, roomMedia]);
+}
+say("철수", "/사진삭제 안내글", JO);
+roomMedia = []; r = say("영희", "안내글", "오토3");
+t("사진을 지우면 글만", r === "오토3|hello" && roomMedia.length === 0, [r, roomMedia]);
 say("철수", "/삭제_안내글", JO);
 t("고정 트리거 이름 거절", say("철수", "/사진 채널톡", JO).indexOf("고정 명령어") !== -1);
 t("/ 로 시작하는 이름 거절", say("철수", "/사진 /abc", JO).indexOf("시작할 수 없어요") !== -1);
