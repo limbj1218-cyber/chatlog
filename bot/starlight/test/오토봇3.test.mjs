@@ -807,6 +807,29 @@ t("메뉴 추천: 오토2 에선 무반응", say("임@진(후파)", "점메추",
 r = say("철수", "/등록_점메추_아무거나", JO);
 t("메뉴 추천: 그 이름은 등록 거절", r.indexOf("등록했어요") === -1, r);
 
+// ── 16. 조교방 /갱신 — 오토3·오토3프프 명단 다시 읽기 (2026-12-10 사용자) ──
+{
+    let list3 = [KMEM(160, "갱신영희", 1), KMEM(161, "옛이름", 1), KMEM(162, "봇자신", 1, { isMe: true })];
+    const rs3 = Object.assign(kroom("오토3"), { getMembers: () => jl(list3) });
+    main.onKakaoMessage({ room: rs3, message: KMP(161, "옛이름", "안녕", 1) });
+    list3 = [KMEM(160, "갱신영희", 1), KMEM(161, "김@이(새이름)", 1), KMEM(162, "봇자신", 1, { isMe: true }), KMEM(160, "갱신영희", 1)];
+    sent = [];
+    r = sayAll("x", "/갱신", JO);
+    t("/갱신: 조교방에 방마다 결과", r.indexOf(JO + "|🔄 명단 갱신") !== -1 && r.indexOf("[오토3사담방] 지금 2명") !== -1 && r.indexOf("[오토3프반] 지금 ") !== -1, r);
+    t("/갱신: 새로 적은 사람·바뀐 대화명", r.indexOf("· 새로 적은 사람 1명") !== -1 && r.indexOf("옛이름 → 김@이(새이름)") !== -1, r);
+    t("/갱신: 오토3 에는 (양식 안내를 받던 사람이 고쳤으면) 감사 인사만", JSON.stringify(sent.filter((x) => x.indexOf("오토3|") === 0 || x.indexOf("오토3프프|") === 0)) === JSON.stringify(["오토3|김@이(새이름)님 닉네임이 정상적으로 변경되었습니다. 감사합니다."]), sent);
+    const st = JSON.parse(fs.readFileSync(path.join(PROJ, "data", "auto3_kakao.json"), "utf8")).rooms["오토3"].users;
+    t("/갱신: 감지 기록에 적힘 (봇 자신은 빼고)", st["160"] && st["160"].last === "갱신영희" && st["161"].last === "김@이(새이름)" && !st["162"], st["161"]);
+    t("/갱신: 닉변감지에도 나옴", say("x", "/닉변감지", "오토3").indexOf("김@이(새이름)") !== -1);
+    t("/갱신: 1분에 한 번", sayAll("x", "/갱신", JO).indexOf("1분 뒤에") !== -1);
+    t("/갱신: 조교방에서만", say("x", "/갱신", "오토3") === "" && say("x", "/갱신", "오토3프프") === "");
+    min1(); min1();
+    list3 = [];
+    r = sayAll("x", "/갱신", JO);
+    t("/갱신: 목록이 비어 오면 안 바꿈", r.indexOf("[오토3사담방] 멤버 목록이 비어 왔어요") !== -1 &&
+        JSON.parse(fs.readFileSync(path.join(PROJ, "data", "auto3_kakao.json"), "utf8")).rooms["오토3"].users["160"] !== undefined, r);
+}
+
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });
 process.exit(bad ? 1 : 0);

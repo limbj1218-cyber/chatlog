@@ -274,7 +274,8 @@ function kwProfileSkip(name) {
     # 조교방 명령(KW_CALL_CMD) → 오토3·오토3프프 에서 지금 바로 부른다 (2026-12-07 사용자) — 아래 kwCallNow
     C = '    if (t === "/감지") { replier.reply(kwStatusText(room)); return true; }\n'
     assert KW.count(C) == 1, 'kwCommand /감지'
-    KW = KW.replace(C, C + '    if (t === KW_CALL_CMD && room === KW_CALL_FROM) { replier.reply(kwCallNow()); return true; }\n')
+    KW = KW.replace(C, C + '    if (t === KW_CALL_CMD && room === KW_CALL_FROM) { replier.reply(kwCallNow()); return true; }\n'
+                          '    if (t === KW_RESYNC_CMD && room === KW_CALL_FROM) { replier.reply(kwResyncNow()); return true; }\n')
     # /감지 에 "말할 때 오픈프로필 안내" 줄 (오토3·오토3프프)
     Z = '"마지막 입장: " + (kwJoinLog[room] || "봇이 켜진 뒤 아직 없음");\n'
     assert KW.count(Z) == 1, 'kwStatusExtra'
@@ -489,6 +490,64 @@ function kwCallList(title, people, kind) {
     for (var i = 0; i < people.length; i++) if (people[i][kind]) names.push("· " + people[i].name);
     if (!names.length) return title + " 없음";
     return title + " " + names.length + "명\n" + names.join("\n");
+}
+
+// ═══════════════ 조교방 /갱신 — 명단 다시 읽기 (오토봇3, 2026-12-10 사용자) ═══════════════
+// 오토3·오토3프프(NICK_RULE_ROOMS)의 카톡 DB 멤버 목록을 지금 다시 읽어 감지 기록(입장 "돌아오신걸"·/닉변감지 가 쓰는 명단)을 맞춘다.
+//  · 기록에 없던 사람은 새로 적고, 대화명이 바뀐 사람은 바뀐 이름으로(닉변 기록에도 남는다) — 방에는 아무 말도 안 한다
+//  · 목록에 없는 사람(나간 사람)의 기록은 지우지 않는다(다시 들어오면 "돌아오신걸")
+//  · 감사 인사를 기다리던 사람도 같이 본다(바꿨으면 그 방에 인사, 나갔으면 지움)
+// 조교방에서만, 누구나, 1분에 한 번. 목록이 비어 오면 아무것도 바꾸지 않는다
+var KW_RESYNC_CMD = "/갱신";   // 사용자가 고른 이름 (2026-12-10)
+var kwResyncAt = 0;
+
+function kwResyncRoom(room) {
+    var kroom = kwRooms[room], label = roomLabel(room);
+    if (!kroom) return "[" + label + "] 이 방 카톡 DB 를 아직 몰라요 (봇이 켜진 뒤 그 방에서 말이 한 번은 오가야 해요)";
+    var members;
+    try { members = kwList(kroom.getMembers()); } catch (e) { return "[" + label + "] 멤버 목록 오류 ❌ " + e; }
+    if (!members.length) return "[" + label + "] 멤버 목록이 비어 왔어요 — 아무것도 안 바꿨어요";
+    var rd = kwRoomData(room), now = new Date().getTime(), seen = {}, n = 0, added = 0, renamed = [];
+    var wait = kwFixWait(room);
+    for (var i = 0; i < members.length; i++) {
+        var m = members[i];
+        if (!m) continue;
+        var id = kwStr(m.id), name = kwStr(m.name).trim();
+        if (!id || !name || seen[id] || m.isMe || kwIsSelf(id) || !kwNameOk(kroom, m)) continue;
+        seen[id] = true;
+        n++;
+        if (!rd.users[id]) { rd.users[id] = { name: name, last: name, at: now, seed: true }; added++; }
+        else {
+            var old = kwSeeName(rd, id, name, now);
+            if (old) renamed.push(old + " → " + name);
+        }
+        if (wait[id]) { try { kwFixUpdate(kroom, room, id, name, !nickRuleOk(room, name), kwProfileType(m)); } catch (e) { kwLastErr = "감사 인사: " + e; } }
+    }
+    for (var w in wait) if (wait.hasOwnProperty(w) && !seen[w]) { delete wait[w]; kwFixDirty = true; }     // 나간 사람
+    rd.seeded = true;
+    var gone = 0;
+    for (var u in rd.users) if (rd.users.hasOwnProperty(u) && !seen[u]) gone++;
+    kwSave();
+    kwFixSave();
+    var out = ["[" + label + "] 지금 " + n + "명",
+        "· 새로 적은 사람 " + added + "명",
+        "· 대화명이 바뀐 사람 " + renamed.length + "명"];
+    for (var r = 0; r < renamed.length && r < 15; r++) out.push("   " + renamed[r]);
+    if (renamed.length > 15) out.push("   … 외 " + (renamed.length - 15) + "명");
+    out.push("· 지금은 방에 없는 기록 " + gone + "명 (나간 사람 — 기록은 남겨 둬요)");
+    return out.join("\n");
+}
+
+function kwResyncNow() {
+    var now = new Date().getTime();
+    if (now - kwResyncAt < 60000) return "⏳ 방금 갱신했어요. 1분 뒤에 다시 쳐 주세요.";
+    kwResyncAt = now;
+    var lines = ["🔄 명단 갱신 — 카톡 멤버 목록을 다시 읽었어요"];
+    for (var i = 0; i < NICK_RULE_ROOMS.length; i++) {
+        lines.push("");
+        try { lines.push(kwResyncRoom(NICK_RULE_ROOMS[i])); } catch (e) { lines.push("[" + roomLabel(NICK_RULE_ROOMS[i]) + "] 오류 ❌ " + e); }
+    }
+    return lines.join("\n");
 }
 
 // ═══════════════ 규정대로 바꾸면 감사 인사 (오토봇3, 2026-12-08 사용자) ═══════════════
