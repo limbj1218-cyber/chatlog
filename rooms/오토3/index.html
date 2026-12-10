@@ -258,8 +258,75 @@ footer { text-align: center; color: var(--sub); font-size: 12.5px; margin-top: 4
   <button class="day-accordion-header" onclick="toggleDay(this)">
     <div class="day-accordion-left">
       <span class="day-accordion-arrow">▼</span>
-      <span class="day-accordion-date">12/10 (목)</span>
+      <span class="day-accordion-date">12/11 (금)</span>
       <span class="day-accordion-badge">오늘</span>
+    </div>
+    <div class="day-accordion-summary">전체 메시지 110 · 주요 Q&amp;A 4 · 인사이트 2</div>
+  </button>
+  <div class="day-accordion-body"><div class="day-accordion-content">
+    <div class="stats-bar">
+      <div class="stat-pill"><span class="num">110</span><span class="label">전체 메시지</span></div>
+      <div class="stat-pill"><span class="num">4</span><span class="label">주요 Q&amp;A</span></div>
+      <div class="stat-pill"><span class="num">2</span><span class="label">인사이트</span></div>
+      <div class="stat-pill"><span class="num">0</span><span class="label">공지</span></div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">💬</div><div class="section-title">주요 Q&amp;A</div></div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">튜브워커 3.0은 아직 사용할 수 없나요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">[조교]충사마 · [조교]후파</span></div>
+          <p>오픈은 이미 되었지만, 회원가입을 신청하면 신청자와 수강생을 대조하기 위해 수동으로 확인하는 절차가 있어 승인에 1~2일 정도 걸립니다. 그러니 가입부터 서둘러 해 두라고 안내했습니다.</p>
+        </div></div>
+      </div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">오토워커 3버전 가입 신청은 어디서 하나요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">박@율(떡상러) · 이@연(미줌마파워) · [조교]후파</span></div>
+          <p>3기 카페 첫 페이지 바로가기에 있는 오토워커 스킬샵에서 신청하면 되며, 주소(skills.autoworkers.ai)도 공유되었습니다. 모바일에서는 보이지 않고 PC 버전에서 보인다는 안내도 있었습니다.</p>
+        </div></div>
+      </div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">가입 시 인증번호가 오지 않습니다. 어떻게 해야 하나요?</div>
+          <span class="qa-count">3회</span>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">[조교] 두코 · 이@연(미줌마파워)</span></div>
+          <p>인증번호는 가입한 카카오톡 계정으로 알림톡이 발송됩니다. 가입 도중 추가정보 입력 단계에서 디하클 닉네임을 입력하고 인증번호 발송 버튼을 눌러야 하며, 이 절차를 모두 마친 분들은 승인이 완료되었습니다.</p>
+        </div></div>
+      </div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">2기 수강생도 3기 프로그램을 새로 설치해야 하나요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">[조교]후파</span></div>
+          <p>2기 때와 방식이 다르므로 처음 하신다는 생각으로 진행하시면 됩니다.</p>
+        </div></div>
+      </div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">💡</div><div class="section-title">인사이트 &amp; 팁</div></div>
+      <div class="insight-card"><div class="insight-emoji">🛠️</div><div class="insight-body">
+        <h3>[조교]후파</h3><p>이지워커는 오토워커와 MCP 셋팅을 편하게 도와주는 확장프로그램이라고 소개했고, 스킬샵 링크도 함께 안내했습니다.</p>
+        <span class="insight-tag tag-tool">이지워커</span>
+      </div></div>
+      <div class="insight-card"><div class="insight-emoji">💡</div><div class="insight-body">
+        <h3>[조교]충사마</h3><p>특강 영상은 하루에 한 번씩 듣고 한 번은 꼭 실습하라고 당부했으며, 다음 주 월요일에도 특강이 예정되어 있다고 안내했습니다.</p>
+        <span class="insight-tag tag-tip">복습 실습</span>
+      </div></div>
+    </div>
+  </div></div>
+</div>
+
+<div class="day-accordion">
+  <button class="day-accordion-header" onclick="toggleDay(this)">
+    <div class="day-accordion-left">
+      <span class="day-accordion-arrow">▼</span>
+      <span class="day-accordion-date">12/10 (목)</span>
     </div>
     <div class="day-accordion-summary">전체 메시지 380 · 주요 Q&amp;A 5 · 인사이트 3 · 공지 1</div>
   </button>
