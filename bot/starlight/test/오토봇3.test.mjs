@@ -830,6 +830,45 @@ t("메뉴 추천: 그 이름은 등록 거절", r.indexOf("등록했어요") ===
         JSON.parse(fs.readFileSync(path.join(PROJ, "data", "auto3_kakao.json"), "utf8")).rooms["오토3"].users["160"] !== undefined, r);
 }
 
+// ── 17. 알림 이름으로 최신 대화명 (2026-12-10 사용자: 구*욱(수환) → 구@욱(수환) 인데 카톡 DB 가 옛 이름) ──
+{
+    min1(); min1();
+    let lst = [KMEM(180, "구*욱(수환)", 1)];
+    const pr = Object.assign(kroom("오토3"), { getMembers: () => jl(lst) });
+    const nameNow = () => (JSON.parse(fs.readFileSync(path.join(PROJ, "data", "auto3_kakao.json"), "utf8")).nameNow || {})["오토3"] || {};
+    // 카톡 DB 가 먼저(옛 이름), 알림이 나중(새 이름)
+    main.onKakaoMessage({ room: pr, message: KMP(180, "구*욱(수환)", "닉네임 바꿨어요", 1) });
+    r = sayAll("구@욱(수환)", "닉네임 바꿨어요", "오토3");
+    t("짝짓기: 새 이름이 양식에 맞으면 감사 인사", r.indexOf("오토3|구@욱(수환)님 닉네임이 정상적으로 변경되었습니다. 감사합니다.") !== -1, r);
+    t("짝짓기: 기억 (옛 이름과 글자가 겹쳐 바로 씀)", nameNow()["180"] && nameNow()["180"].ok === true && nameNow()["180"].name === "구@욱(수환)", nameNow());
+    r = sayAll("x", "/단속", JO);
+    t("짝짓기: /단속 에 안 걸림", r.indexOf("[오토3사담방] 부를 사람 없음") !== -1 && r.indexOf("구*욱") === -1, r);
+    min1(); min1();
+    r = sayAll("x", "/갱신", JO);
+    t("짝짓기: /갱신 도 새 이름", r.indexOf("구*욱") === -1 || r.indexOf("구*욱(수환) → 구@욱(수환)") !== -1, r);
+    t("짝짓기: /감지 줄", say("x", "/감지", "오토3").indexOf("알림 이름으로 바로잡은 대화명: 1명") !== -1);
+    // 알림이 먼저, 카톡 DB 가 나중 — 옛 이름과 겹치는 글자가 없으면 두 번 짝이 맞아야 쓴다
+    lst.push(KMEM(181, "멍멍이", 1));
+    say("박@식(춘식)", "첫 번째 말", "오토3");
+    main.onKakaoMessage({ room: pr, message: KMP(181, "멍멍이", "첫 번째 말", 1) });
+    t("짝짓기: 글자가 안 겹치면 한 번으론 안 씀", nameNow()["181"] && nameNow()["181"].ok === false, nameNow()["181"]);
+    say("박@식(춘식)", "두 번째 말", "오토3");
+    main.onKakaoMessage({ room: pr, message: KMP(181, "멍멍이", "두 번째 말", 1) });
+    t("짝짓기: 두 번 맞으면 씀", nameNow()["181"] && nameNow()["181"].ok === true, nameNow()["181"]);
+    // 같은 말을 여러 사람이 — 짝짓지 않는다
+    say("가@나(다)", "ㅋㅋ", "오토3"); say("라@마(바)", "ㅋㅋ", "오토3");
+    main.onKakaoMessage({ room: pr, message: KMP(182, "멍이둘", "ㅋㅋ", 1) });
+    t("짝짓기: 헷갈리면 안 함", !nameNow()["182"], nameNow()["182"]);
+    // 30초 넘게 떨어진 말은 짝짓지 않는다
+    say("새@이(름)", "늦은 말", "오토3"); setNow(Date.now() + 40000);
+    main.onKakaoMessage({ room: pr, message: KMP(183, "옛이름셋", "늦은 말", 1) });
+    t("짝짓기: 30초 넘으면 안 함", !nameNow()["183"], nameNow()["183"]);
+    // 카톡 DB 이름이 바뀌면 DB 를 믿고 기억을 지운다
+    lst[0] = KMEM(180, "구@욱(수환)", 1);
+    main.onKakaoMessage({ room: pr, message: KMP(180, "구@욱(수환)", "DB 도 바뀜", 1) });
+    t("짝짓기: DB 가 따라오면 기억 지움", !nameNow()["180"], nameNow()["180"]);
+}
+
 console.log((bad ? "✗ " + bad + "개 실패 / " : "") + ok + "개 통과");
 fs.rmSync(HERE, { recursive: true, force: true });
 process.exit(bad ? 1 : 0);

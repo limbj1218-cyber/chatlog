@@ -268,6 +268,10 @@ function kwProfileSkip(name) {
     KW = KW.replace(M, M[:-2] + '    kwOpenNag(event.room, room, s, id, name, kwStr(msg.text));\n'
                     '    kwFixSee(event.room, room, s, id, name);     // 규정대로 바꿨으면 감사 인사 (2026-12-08)\n}\n')
     # 봇이 보낸 말을 적어 둔다 — 그 말이 카톡 DB 메시지로 되돌아오면 봇 자신이다 (2026-12-07: /단속 뒤 계속 부름)
+    # 카톡 DB 로 온 말을 알림과 짝짓고, DB 이름이 옛 것이면 알림 이름을 쓴다 (2026-12-10 사용자: 구*욱 → 구@욱)
+    Q = '    if (!kwNameOk(event.room, s)) return;      // 오픈채팅인데 친구 이름이 온 것 — 대화명으로 치지 않는다\n'
+    assert KW.count(Q) == 1, 'kwMessage kwNameOk'
+    KW = KW.replace(Q, Q + '    kwDbSeen(room, id, name, kwStr(msg.text));\n    name = kwEffName(room, id, name);\n')
     S = 'function kwSend(kroom, room, text) {\n'
     assert KW.count(S) == 1, 'kwSend'
     KW = KW.replace(S, S + '    kwNoteSent(text);\n')
@@ -365,8 +369,8 @@ function kwHourTargets(room) {
         if (!m) continue;
         try { if (m.isMe) continue; } catch (e) {}
         if (kwIsSelf(kwStr(m.id))) continue;      // 봇 자신 (봇이 보낸 말이 되돌아온 사람)
-        var name = kwStr(m.name).trim();
         var mid = kwStr(m.id);
+        var name = kwEffName(room, mid, kwStr(m.name).trim());     // DB 가 옛 이름이면 알림 이름 (2026-12-10)
         // 같은 사람(회원 ID)·같은 이름은 한 번만 (2026-12-07 사용자: 무조건 한 번씩만)
         if (!name || seen[name] || (mid && seen["#" + mid]) || !kwNameOk(kroom, m) || kwProfileSkip(name)) continue;
         seen[name] = true;
@@ -492,6 +496,109 @@ function kwCallList(title, people, kind) {
     return title + " " + names.length + "명\n" + names.join("\n");
 }
 
+// ═══════════════ 알림 이름으로 최신 대화명 기억 (오토봇3, 2026-12-10 사용자) ═══════════════
+// 카톡 DB 멤버 목록은 대화명을 늦게 고치는 사람이 있다(구*욱(수환) → 구@욱(수환) 으로 바꿨는데 정각 호출·/단속 에 계속 걸렸다).
+// 카톡 알림(StarLight 메시지)의 대화명은 바꾼 즉시 새 이름이다. 같은 말이 ① 알림(대화명) ② 카톡 DB(회원 ID) 로 거의 동시에 오므로
+// 같은 방·같은 내용으로 짝지어 "이 회원 ID 의 지금 이름" 을 기억해 두고(감지 기록 nameNow), DB 이름 대신 쓴다(kwEffName).
+//  · 같은 내용을 여러 사람이 보내 누가 누군지 헷갈리면 짝짓지 않는다
+//  · 옛 이름과 글자가 2개 이상 겹치거나(구*욱 → 구@욱), 같은 짝이 두 번 나와야 쓴다 — 엉뚱한 짝을 막는다
+//  · 나중에 DB 이름이 바뀌면 DB 를 믿고 기억을 지운다
+var KW_PAIR_MS = 30000;
+var kwPairN = {}, kwPairK = {};    // { 방: [{t, at, name} …] } 알림 쪽 / { 방: [{t, at, id, db} …] } 카톡 DB 쪽 (메모리)
+
+function kwPairClean(buf, room, now) {
+    var a = buf[room] || [], out = [];
+    for (var i = 0; i < a.length; i++) if (!a[i].used && now - a[i].at <= KW_PAIR_MS) out.push(a[i]);
+    while (out.length > 40) out.shift();
+    buf[room] = out;
+    return out;
+}
+
+/** 본체 response() 가 부른다 — 알림으로 온 말 (대화명이 정확) */
+function kwNotifSeen(room, text, sender) {
+    if (NICK_RULE_ROOMS.indexOf(room) === -1) return;
+    var t = kwStr(text).trim(), name = kwStr(sender).trim();
+    if (!t || !name) return;
+    var now = new Date().getTime();
+    kwPairClean(kwPairN, room, now).push({ t: t, at: now, name: name });
+    kwPairTry(room, t, now);
+}
+
+/** kwMessage 가 부른다 — 카톡 DB 로 온 말 (회원 ID 가 정확, 이름은 늦을 수 있음) */
+function kwDbSeen(room, id, dbName, text) {
+    if (NICK_RULE_ROOMS.indexOf(room) === -1 || !id) return;
+    var t = kwStr(text).trim();
+    if (!t) return;
+    var now = new Date().getTime();
+    kwPairClean(kwPairK, room, now).push({ t: t, at: now, id: id, db: dbName });
+    kwPairTry(room, t, now);
+}
+
+function kwPairTry(room, t, now) {
+    var N = kwPairClean(kwPairN, room, now), K = kwPairClean(kwPairK, room, now), n = [], k = [], names = {}, ids = {}, nn = 0, ni = 0, i;
+    for (i = 0; i < N.length; i++) if (N[i].t === t) { n.push(N[i]); if (!names[N[i].name]) { names[N[i].name] = true; nn++; } }
+    for (i = 0; i < K.length; i++) if (K[i].t === t) { k.push(K[i]); if (!ids[K[i].id]) { ids[K[i].id] = true; ni++; } }
+    if (!n.length || !k.length) return;
+    if (nn > 1 || ni > 1) return;          // 같은 말을 여러 사람이 — 누가 누군지 모른다
+    for (i = 0; i < n.length; i++) n[i].used = true;
+    for (i = 0; i < k.length; i++) k[i].used = true;
+    kwNameSet(room, k[k.length - 1].id, k[k.length - 1].db, n[n.length - 1].name);
+}
+
+/** 두 이름에 같이 든 글자(한글·영문·숫자) 수 */
+function kwShare(a, b) {
+    var seen = {}, n = 0, s = String(a || ""), o = String(b || "");
+    for (var i = 0; i < s.length; i++) {
+        var c = s.charAt(i);
+        if (!/[가-힣A-Za-z0-9]/.test(c) || seen[c]) continue;
+        seen[c] = true;
+        if (o.indexOf(c) !== -1) n++;
+    }
+    return n;
+}
+
+function kwNameNow(room) {
+    var s = kwLoad();
+    if (!s.nameNow) s.nameNow = {};
+    if (!s.nameNow[room]) s.nameNow[room] = {};
+    return s.nameNow[room];
+}
+
+function kwNameSet(room, id, db, name) {
+    if (!id || !name) return;
+    var m = kwNameNow(room), r = m[id];
+    if (name === db) { if (r) { delete m[id]; kwSave(); } return; }
+    if (r && r.db === db && r.name === name) r.n = (r.n || 1) + 1;
+    else r = m[id] = { name: name, db: db, n: 1 };
+    r.at = new Date().getTime();
+    var was = !!r.ok;
+    r.ok = r.n >= 2 || kwShare(db, name) >= 2;
+    kwSave();
+    if (r.ok && !was && kwRooms[room]) {
+        // 새 이름이 양식에 맞으면 감사 인사를 기다리던 사람에게 지금 인사한다 (프로필은 여기서 모르므로 그대로)
+        try { kwFixUpdate(kwRooms[room], room, id, name, !nickRuleOk(room, name)); } catch (e) { kwLastErr = "감사 인사: " + e; }
+        kwFixSave();
+    }
+}
+
+/** 이 회원의 지금 대화명 — 알림으로 확인한 새 이름이 있으면 그것, 아니면 카톡 DB 이름 */
+function kwEffName(room, id, dbName) {
+    if (!id) return dbName;
+    var s = kwLoad(), m = s.nameNow && s.nameNow[room], r = m && m[id];
+    if (!r) return dbName;
+    if (r.db !== dbName) {                  // DB 이름이 바뀌었다 — 이제 DB 를 믿는다
+        if (dbName) { delete m[id]; kwSave(); }
+        return dbName;
+    }
+    return r.ok ? r.name : dbName;
+}
+
+function kwNameNowCount(room) {
+    var m = (kwLoad().nameNow || {})[room] || {}, n = 0;
+    for (var k in m) if (m.hasOwnProperty(k) && m[k].ok) n++;
+    return n;
+}
+
 // ═══════════════ 조교방 /갱신 — 명단 다시 읽기 (오토봇3, 2026-12-10 사용자) ═══════════════
 // 오토3·오토3프프(NICK_RULE_ROOMS)의 카톡 DB 멤버 목록을 지금 다시 읽어 감지 기록(입장 "돌아오신걸"·/닉변감지 가 쓰는 명단)을 맞춘다.
 //  · 기록에 없던 사람은 새로 적고, 대화명이 바뀐 사람은 바뀐 이름으로(닉변 기록에도 남는다) — 방에는 아무 말도 안 한다
@@ -512,7 +619,7 @@ function kwResyncRoom(room) {
     for (var i = 0; i < members.length; i++) {
         var m = members[i];
         if (!m) continue;
-        var id = kwStr(m.id), name = kwStr(m.name).trim();
+        var id = kwStr(m.id), name = kwEffName(room, kwStr(m.id), kwStr(m.name).trim());
         if (!id || !name || seen[id] || m.isMe || kwIsSelf(id) || !kwNameOk(kroom, m)) continue;
         seen[id] = true;
         n++;
@@ -650,7 +757,7 @@ function kwFixTick(now) {
             var mm = byId[id];
             if (!mm) { delete wait[id]; kwFixDirty = true; continue; }     // 나간 사람
             if (!kwNameOk(kroom, mm)) continue;
-            var nm = kwStr(mm.name).trim();
+            var nm = kwEffName(room, id, kwStr(mm.name).trim());
             if (!nm) continue;
             try { kwFixUpdate(kroom, room, id, nm, !nickRuleOk(room, nm), kwProfileType(mm)); } catch (e) { kwLastErr = "감사 인사: " + e; }
         }
@@ -667,7 +774,8 @@ function kwFixStatus(room) {
     var wait = (kwLoad().fixWait || {})[room] || {};
     return "바꾸면 감사 인사: 기다리는 사람 " + kwFixCount(wait) + "명 · " +
         (kwFixEveryNow === KW_FIX_EVERY ? "1분" : "5분 (목록 읽기가 느려서)") + "마다 확인" +
-        " (마지막 확인: " + (kwFixLast[room] || "아직 없음") + " · 마지막 인사: " + (kwFixSaid[room] || "아직 없음") + ")";
+        " (마지막 확인: " + (kwFixLast[room] || "아직 없음") + " · 마지막 인사: " + (kwFixSaid[room] || "아직 없음") + ")" +
+        "\n알림 이름으로 바로잡은 대화명: " + kwNameNowCount(room) + "명 (카톡 DB 가 옛 이름인 사람)";
 }
 """
     # /닉변감지 를 날짜별로 (2026-12-06 사용자) — 바뀔 때 날짜를 남기고(nickAddChg) 본체의 nickByDayText 로 보여준다

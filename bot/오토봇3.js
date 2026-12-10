@@ -48,7 +48,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "오토봇3";
-var BOT_VER = "1210-1";
+var BOT_VER = "1210-2";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = [
@@ -2183,6 +2183,8 @@ function response(room, msg, sender, isGroupChat, replier, who) {
 
         // ①-2 누가 말했는지 적어 둔다 (닉변 감지용). hash 가 없으면 조용히 넘어간다.
         try { seePerson(room, sender, who); } catch (e) {}
+        // ①-2b 알림 대화명을 카톡 DB 메시지와 짝짓는다 — DB 멤버 목록이 옛 이름인 사람 (StarLight 판만, 2026-12-10)
+        try { if (typeof kwNotifSeen === "function") kwNotifSeen(room, text, sender); } catch (e) {}
 
         // ①-3 닉네임 양식 안내 — 양식에 안 맞으면 말할 때마다 (말은 그대로 아래에서 처리)
         //      한 사람에게 1분에 한 번까지 — 바로 받아치는 다른 봇과 끝없이 주고받지 않게 (2026-12-07)
