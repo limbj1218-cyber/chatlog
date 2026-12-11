@@ -258,8 +258,88 @@ footer { text-align: center; color: var(--sub); font-size: 12.5px; margin-top: 4
   <button class="day-accordion-header" onclick="toggleDay(this)">
     <div class="day-accordion-left">
       <span class="day-accordion-arrow">▼</span>
-      <span class="day-accordion-date">12/11 (금)</span>
+      <span class="day-accordion-date">12/12 (토)</span>
       <span class="day-accordion-badge">오늘</span>
+    </div>
+    <div class="day-accordion-summary">전체 메시지 141 · 주요 Q&amp;A 4 · 인사이트 3</div>
+  </button>
+  <div class="day-accordion-body"><div class="day-accordion-content">
+    <div class="stats-bar">
+      <div class="stat-pill"><span class="num">141</span><span class="label">전체 메시지</span></div>
+      <div class="stat-pill"><span class="num">4</span><span class="label">주요 Q&amp;A</span></div>
+      <div class="stat-pill"><span class="num">3</span><span class="label">인사이트</span></div>
+      <div class="stat-pill"><span class="num">2</span><span class="label">공지</span></div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">📢</div><div class="section-title">주요 공지</div></div>
+      <div class="insight-card"><div class="insight-emoji">📢</div><div class="insight-body">
+        <h3>[조교]정신차린웨이드 · 오전 4:11</h3><p>1강 과제는 사담방에서 릴레이하는 방식이 아니라, 강의 자료가 있는 노션의 '1강 과제 → 제출하기'를 통해 구글 폼으로 제출해야 합니다. 채널 사전 조사 내용과 직접 제작해 업로드한 영상 링크를 양식에 맞게 작성하면 됩니다.</p>
+        <span class="insight-tag tag-important">중요 공지</span>
+      </div></div>
+      <div class="insight-card"><div class="insight-emoji">📢</div><div class="insight-body">
+        <h3>[조교]정신차린웨이드 · 오전 5:31</h3><p>1강에서 배운 스킬 커스터마이징을 편하게 할 수 있도록 'CapCut 듀얼 프리뷰' 프로그램을 만들어 공개했습니다. 캡컷 프로젝트나 영상 파일을 좌우로 배치해 수정 전후를 비교하고, 장면별 피드백을 작성해 클로드에 바로 전달할 수 있으며 필수는 아닙니다. 자세한 내용과 다운로드는 카페 게시글에 안내되어 있습니다.</p>
+        <span class="insight-tag tag-notice">공지</span>
+      </div></div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">💬</div><div class="section-title">주요 Q&amp;A</div></div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">"오토워커 스킬 목록 보여줘"라고 입력하면 스킬을 찾지 못했다고 나옵니다. 무엇이 문제인가요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">[조교]충사마</span></div>
+          <p>연결은 했지만 설치한 폴더가 아닌 곳에서 새 세션을 열었을 때 나타나는 증상입니다. 크롬 화면 대신 클로드 앱을 내려받아 쓰는 것이 좋고, 처음 연결한 폴더가 화면 아래에 표시된 상태에서 작업해야 합니다. 질문자는 앱을 설치한 뒤 문제가 해결되었다고 알렸습니다.</p>
+        </div></div>
+      </div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">스킬 세팅을 했는데 이지워커(확장프로그램)도 꼭 설치해야 하나요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">[조교] 아는아이</span></div>
+          <p>스킬 세팅을 이미 마쳤다면 확장프로그램은 설치하지 않아도 됩니다. 스킬은 클로드에서 불러 쓰는 것이라고 설명했습니다.</p>
+        </div></div>
+      </div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">Pexels API는 어디서 받나요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">심@환(미미르)</span></div>
+          <p>Pixabay를 대신 써 보라고 권했습니다. 질문자는 Pixabay 키는 받았지만 강의에서 Pexels가 더 좋다고 해 다시 시도하려던 상황이었고, 최근 API가 다시 된다는 채팅이 있었다고 전했습니다.</p>
+        </div></div>
+      </div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">3기 승인 대기가 계속되는데 언제 되나요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">이@연(미줌마파워)</span></div>
+          <p>아침에 조교들이 확인하는 대로 승인해 줄 것이라고 안내했습니다. 질문자는 2기 방에 신청했던 것을 알고 3기 화면에서 다시 신청했다고 밝혔습니다.</p>
+        </div></div>
+      </div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">💡</div><div class="section-title">인사이트 &amp; 팁</div></div>
+      <div class="insight-card"><div class="insight-emoji">💡</div><div class="insight-body">
+        <h3>[조교]충사마</h3><p>처음에는 강의 내용을 그대로 따라 해 보고, 두 번째부터 좋아하는 레퍼런스 채널로 다른 스킬을 만들어 보며 조금씩 수정해 가라고 권했습니다. 잘 안 되는 부분은 캡처해 클로드에게 전달하면 저장된 스킬 덕분에 어느 정도 구현된다고 했습니다.</p>
+        <span class="insight-tag tag-tip">학습 순서</span>
+      </div></div>
+      <div class="insight-card"><div class="insight-emoji">🛠️</div><div class="insight-body">
+        <h3>김@영(에콰이어)</h3><p>클로드 리모트를 허용해 두고 외출하면 버스에서도 작업 진행과 결과물 확인이 가능해 매우 편하다는 경험을 공유했습니다. 맥스 110달러 요금제로 오퍼스 5.5 채널 4개를 돌려도 한도가 충분했다고 합니다.</p>
+        <span class="insight-tag tag-tool">리모트</span>
+      </div></div>
+      <div class="insight-card"><div class="insight-emoji">🔧</div><div class="insight-body">
+        <h3>[조교]아는아이</h3><p>개인 연결 코드는 노출되면 안 되므로 캡처해서 올리지 말아 달라고 당부했고, 문구는 복사해 클로드에게 전달하면 된다고 안내했습니다.</p>
+        <span class="insight-tag tag-info">보안</span>
+      </div></div>
+    </div>
+  </div></div>
+</div>
+
+<div class="day-accordion">
+  <button class="day-accordion-header" onclick="toggleDay(this)">
+    <div class="day-accordion-left">
+      <span class="day-accordion-arrow">▼</span>
+      <span class="day-accordion-date">12/11 (금)</span>
     </div>
     <div class="day-accordion-summary">전체 메시지 310 · 주요 Q&amp;A 8 · 인사이트 4</div>
   </button>
