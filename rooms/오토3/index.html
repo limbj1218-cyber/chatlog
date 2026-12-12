@@ -258,8 +258,68 @@ footer { text-align: center; color: var(--sub); font-size: 12.5px; margin-top: 4
   <button class="day-accordion-header" onclick="toggleDay(this)">
     <div class="day-accordion-left">
       <span class="day-accordion-arrow">▼</span>
-      <span class="day-accordion-date">12/12 (토)</span>
+      <span class="day-accordion-date">12/13 (일)</span>
       <span class="day-accordion-badge">오늘</span>
+    </div>
+    <div class="day-accordion-summary">전체 메시지 107 · 주요 Q&amp;A 3 · 인사이트 3</div>
+  </button>
+  <div class="day-accordion-body"><div class="day-accordion-content">
+    <div class="stats-bar">
+      <div class="stat-pill"><span class="num">107</span><span class="label">전체 메시지</span></div>
+      <div class="stat-pill"><span class="num">3</span><span class="label">주요 Q&amp;A</span></div>
+      <div class="stat-pill"><span class="num">3</span><span class="label">인사이트</span></div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">💬</div><div class="section-title">주요 Q&amp;A</div></div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">클로드가 계속 영어로 답하고 팝업 띄우기를 잊는데 방법이 없을까요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">신@아(윙크) · 신@호(감자나라) · 방@미(Yum)</span></div>
+          <p>설정에서 Claude가 부를 이름을 한글로 지정해 보고, 메모리(기억) 설정에 한국어로 답하라고 지시하며, 앱을 완전히 종료한 뒤 새 창에서 다시 시도해 보라고 제안했습니다. 질문자는 지침을 넣고 이름 설정도 바꿨지만 잠시 한글로 나오다가 다시 영어로 돌아와, 이 방법들로도 완전히 해결되지는 않았습니다.</p>
+        </div></div>
+      </div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">1강 과제 제출 링크는 어디서 찾나요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">신@호(감자나라)</span></div>
+          <p>과제 제출용 구글 폼 링크를 바로 안내해 주었고, 질문자는 감사 인사를 전했습니다. 같은 수강생끼리 돕는 것이라며 부담 갖지 않아도 된다고 덧붙였습니다.</p>
+        </div></div>
+      </div>
+      <div class="qa-card" onclick="toggleQa(this)">
+        <div class="qa-header"><div class="qa-q-icon">Q</div>
+          <div class="qa-question">스킬샵 영상의 자막 글씨체와 목소리만 바꾸려면 어떻게 작업하나요?</div>
+          <span class="qa-toggle">▼</span></div>
+        <div class="qa-body"><div class="qa-answer">
+          <div class="qa-answer-header"><span class="qa-answer-badge">답변</span><span class="qa-answer-name">박@조(쪼야)</span></div>
+          <p>장면마다 일일이 교체하기보다 "몇 분 몇 초에 이렇게 해줘"를 여러 개 쌓아 두고 바로 작업하지 말고 기억만 하게 한 뒤, 마지막에 "한 번에 수정해 반영해줘"라고 요청하는 방식을 권했습니다. 또 따라 할 자막 스타일의 링크를 주고 요청하는 방법도 제안했습니다.</p>
+        </div></div>
+      </div>
+    </div>
+    <div class="section"><div class="section-header"><div class="section-icon">💡</div><div class="section-title">인사이트 &amp; 팁</div></div>
+      <div class="insight-card"><div class="insight-emoji">💡</div><div class="insight-body">
+        <h3>박@조(쪼야)</h3><p>소재를 먼저 정한 뒤 "하마 생태계를 어떤 스킬에 맞게 만들고, 자막 글씨체는 이 링크처럼, 목소리는 이런 것으로" 하는 식으로 먼저 만들고 그다음에 수정하라고 조언했습니다. 편집을 배우는 것이 목적이 아니라는 점도 짚었습니다.</p>
+        <span class="insight-tag tag-tip">작업 순서</span>
+      </div></div>
+      <div class="insight-card"><div class="insight-emoji">🔧</div><div class="insight-body">
+        <h3>신@아(윙크)</h3><p>스킬샵에서 내려받은 것은 아이디 1개에 PC 1대만 연동되어, PC 두 대로 자막과 음성을 나눠 동시에 작업하는 것은 어려웠다고 공유했습니다. 작업 중 화면에 +70 같은 숫자가 뜨는 것은 크레딧 차감이며, 원화로 얼마를 썼는지 클로드에게 물어볼 수 있다는 안내도 나왔습니다.</p>
+        <span class="insight-tag tag-info">연동·크레딧</span>
+      </div></div>
+      <div class="insight-card"><div class="insight-emoji">💡</div><div class="insight-body">
+        <h3>박@조(쪼야)</h3><p>3일 동안 직접 뜯어보고 반복해 보니 이제 수정 없이 출력되는 경우가 많아졌다며, 처음엔 시간이 오래 걸려도 반복하면 작업이 빨라진다는 경험을 나눴습니다.</p>
+        <span class="insight-tag tag-tip">반복 숙달</span>
+      </div></div>
+    </div>
+  </div></div>
+</div>
+
+<div class="day-accordion">
+  <button class="day-accordion-header" onclick="toggleDay(this)">
+    <div class="day-accordion-left">
+      <span class="day-accordion-arrow">▼</span>
+      <span class="day-accordion-date">12/12 (토)</span>
     </div>
     <div class="day-accordion-summary">전체 메시지 298 · 주요 Q&amp;A 9 · 인사이트 6 · 공지 3</div>
   </button>
