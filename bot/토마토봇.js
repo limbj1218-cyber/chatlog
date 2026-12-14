@@ -4,7 +4,8 @@
  *
  *  ◆ 명령어
  *    제련가즈아 / 재련가즈아 → 재련 시도 (하루 2회)
- *    /랭킹                    → 지난주 채팅 랭킹 1·2·3등 + 이번 주 현재 1위 (2026-12-08)
+ *    /랭킹                    → 지난주 떠든 사람 1·2·3등 + 이번 주 현재 1위 (2026-12-08, 이름은 2026-12-14)
+ *                               월요일 오전 10시엔 지난주 떠든 사람을 방에 저절로 띄운다 (2026-12-14)
  *    /제련                    → 이 방 참여자들의 재련 랭킹 (재련을 켰을 때만)
  *    /확률                    → 단계별 [성공, 유지, 하락, 파괴] 확률표 (누구나)
  *    (수리 문구)              → 장비가 파괴되면 봇이 알려주는 문구를 그대로 외치면 복구
@@ -47,7 +48,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "토마토봇";
-var BOT_VER = "1208-2";
+var BOT_VER = "1214-1";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["토마토"];
@@ -1311,7 +1312,7 @@ var MANUAL_TEXT = [
     "부적이 있으면 다음 재련은 100% 성공! (쓰면 사라져요)",
     "",
     "🏆 채팅 랭킹 (누구나)",
-    "/랭킹 — 지난주 채팅 1·2·3등 + 이번 주 현재 1위 (월요일 0시에 새 주)",
+    "/랭킹 — 지난주 떠든 사람 1·2·3등 + 이번 주 현재 1위 (월요일 0시에 새 주, 월요일 오전 10시에 저절로 안내)",
     "",
     "📝 명령어 등록 (누구나)",
     "/등록 명령어 할말 — 예) /등록 공지 오늘 8시에 모여요",
@@ -2673,6 +2674,7 @@ function handleAlarm(room, raw, uKey) {
 /** 시계 한 번 — 때가 된 알림을 보낸다. 시험에서도 직접 부른다 */
 function alarmTick(now) {
     alarmLastTick = now;
+    try { chatWeeklyTick(now); } catch (e) {}                                                   // 월요일 10시 지난주 떠든 사람
     if (chatDirty && now - chatSavedAt >= CHAT_SAVE_MS) { try { saveData(); } catch (e) {} }   // 밀린 채팅 랭킹 저장
     var changed = false;
     for (var room in alarms) {
@@ -2940,6 +2942,13 @@ var CHAT_RANK_TOP = 3;
 var CHAT_SAVE_MS = 60000;
 var CHAT_MEDALS = ["🥇", "🥈", "🥉"];
 var chatDirty = false, chatSavedAt = 0;
+// 월요일 오전 10시(한국 시간)에 지난주 떠든 사람을 방에 저절로 띄운다 (2026-12-14 사용자).
+// 폰이 잠들어 늦으면 11시까지는 보내고, 그 뒤면 그 주는 건너뛴다. 보낸 주는 chatRank[방].posted 에 남겨 두 번 안 보낸다.
+// 못 보내면 2분 뒤 다시 (그 한 시간 안에서). 지난주에 아무도 말하지 않았으면 보내지 않는다.
+var CHAT_POST_HM = 10 * 60;              // 오전 10시 (분)
+var CHAT_POST_LATE_MS = 60 * 60000;      // 늦어도 11시까지
+var CHAT_POST_RETRY_MS = 2 * 60000;
+var chatPostTry = {};                    // { 방: 마지막으로 보내 본 ms } — 메모리
 
 /** 그 시각이 든 주의 월요일 0시 (한국 시간, ms) */
 function kstWeekStart(t) {
@@ -3024,13 +3033,13 @@ function chatRankText(room, uKey, now) {
     if (last) {
         var lw = Number(last.week);
         var title = lw === cr.week - 7 * DAY_MS ? "지난주" : chatWeekLabel(lw) + " 주";
-        lines.push("🏆 " + title + " 채팅 랭킹 (" + chatDayLabel(lw) + " ~ " + chatDayLabel(lw + 6 * DAY_MS) + ")");
+        lines.push("🏆 " + title + " 떠든 사람 (" + chatDayLabel(lw) + " ~ " + chatDayLabel(lw + 6 * DAY_MS) + ")");
         for (var j = 0; j < last.top.length; j++) {
             var e = last.top[j];
             lines.push(CHAT_MEDALS[e[2] - 1] + " " + e[2] + "등 " + displayName(e[0]) + " — " + e[1] + "개");
         }
     } else {
-        lines.push("🏆 지난주 채팅 랭킹", "지난주 기록이 없어요.");
+        lines.push("🏆 지난주 떠든 사람", "지난주 기록이 없어요.");
     }
     var first = [], all = chatRankList(cr.counts, 1);
     for (var i = 0; i < all.length; i++) first.push(all[i]);
@@ -3039,6 +3048,41 @@ function chatRankText(room, uKey, now) {
     else lines.push("📊 이번 주는 아직 채팅이 없어요.");
     lines.push("", "※ 월요일 0시에 새 주 시작 · / 명령은 안 세요");
     return lines.join("\n");
+}
+
+/** 월요일 오전 10시 자동 안내 문구 — 바로 지난주 기록이 없으면 null */
+function chatWeeklyText(room, now) {
+    var cr = chatRankRoom(room, now);
+    var last = cr.last;
+    if (!last || !last.top || !last.top.length || Number(last.week) !== cr.week - 7 * DAY_MS) return null;
+    var lw = Number(last.week);
+    var lines = ["🏆 지난주 떠든 사람 (" + chatDayLabel(lw) + " ~ " + chatDayLabel(lw + 6 * DAY_MS) + ")"];
+    for (var j = 0; j < last.top.length; j++) {
+        var e = last.top[j];
+        lines.push(CHAT_MEDALS[e[2] - 1] + " " + e[2] + "등 " + displayName(e[0]) + " — " + e[1] + "개");
+    }
+    lines.push("", "※ /랭킹 으로 이번 주 현재 1위도 볼 수 있어요");
+    return lines.join("\n");
+}
+
+/** 알림 시계가 부른다 — 월요일 10시~11시 사이에 그 주 처음이면 지난주 떠든 사람을 보낸다 */
+function chatWeeklyTick(now) {
+    var wk = kstWeekStart(now);
+    var from = wk + CHAT_POST_HM * 60000;
+    if (now < from) return;
+    for (var i = 0; i < ROOMS.length; i++) {
+        var room = ROOMS[i];
+        var cr = chatRankRoom(room, now);
+        if (Number(cr.posted) === wk) continue;
+        if (now - from > CHAT_POST_LATE_MS) { cr.posted = wk; chatDirty = true; continue; }   // 너무 늦었다 — 이번 주는 건너뜀
+        if (chatPostTry[room] && now - chatPostTry[room] < CHAT_POST_RETRY_MS) continue;
+        chatPostTry[room] = now;
+        var text = chatWeeklyText(room, now);
+        if (text && !askSend(room, text)) continue;                                          // 못 보냄 — 2분 뒤 다시
+        cr.posted = wk;
+        chatDirty = true;
+        try { saveData(); } catch (e) {}
+    }
 }
 
 function response(room, msg, sender, isGroupChat, replier, who) {
