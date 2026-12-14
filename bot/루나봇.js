@@ -45,7 +45,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "루나봇";
-var BOT_VER = "1214-2";
+var BOT_VER = "1214-3";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["루나"];
@@ -812,7 +812,8 @@ var FIXED_MEDIA_ROOMS = ["루나"];
 var FIXED_MEDIA_DIR = "/sdcard/Download";
 var FIXED_MEDIA = {
     "퐁듀는": "퐁듀는.jpg",
-    "물슈노스킬": mediaSeries("물슈", 1, 12, ".jpg")      // 물슈1.jpg ~ 물슈12.jpg
+    "물슈노스킬": mediaSeries("물슈", 1, 12, ".jpg"),     // 물슈1.jpg ~ 물슈12.jpg
+    "로가": mediaSeries("로가", 1, 5, ".jpg")             // 로가1.jpg ~ 로가5.jpg (2026-12-14 사용자)
 };
 var mediaLast = "";      // 마지막 사진 보내기 결과
 var mediaBusy = {};      // 방 → 여러 장 보내는 중이면 true

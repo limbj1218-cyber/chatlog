@@ -133,6 +133,16 @@ if (KIND === "루나" || KIND === "토마토") {   // 물슈노스킬 — 토마
     r = say("x", "/등록 물슈노스킬 아무말", "HX");
     t("여러 장 이름도 등록 거절", r.indexOf("봇이 이미 쓰는 말이라 등록할 수 없습니다") !== -1, r);
 }
+if (KIND === "루나") {   // 로가 → 로가1~5.jpg 묶음 (2026-12-14, 루나 방만)
+    let calls = [];
+    const rm = room(KIND);
+    rm.sendMedia = (p) => { calls.push(p); return Promise.resolve({}); };
+    main.onMessage({ room: rm, message: "로가", sender: { name: "x", id: null } }); await flush();
+    const want = []; for (let i = 1; i <= 5; i++) want.push("/sdcard/Download/로가" + i + ".jpg");
+    t("로가: 1~5 한 번에", calls.length === 1 && Array.isArray(calls[0]) && calls[0].join() === want.join(), calls);
+    r = say("x", "/등록 로가 아무말", "HX");
+    t("로가: 등록 거절", r.indexOf("봇이 이미 쓰는 말이라 등록할 수 없습니다") !== -1, r);
+}
 
 // ── 2-3. 조용히해 (관리자, 30분 뒤 저절로 풀림, 2026-11-17) ──
 {
