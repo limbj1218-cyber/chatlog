@@ -48,7 +48,7 @@
  * ═══════════════════════════════════════════════════════════
  */
 var scriptName = "토마토봇";
-var BOT_VER = "1214-1";
+var BOT_VER = "1214-2";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["토마토"];
@@ -166,6 +166,7 @@ function loadData() {
         fondue: parsed.fondue || {},              // { 사람키: { has, word, date, count } } 카앙부적
         fonduePct: parsed.fonduePct || {},        // { 방: % } 카앙부적 확률 (/카앙 20, 없으면 FONDUE_PCT)
         chatRank: parsed.chatRank || {},          // { 방: { week, counts: { 사람키: 개수 }, last } } 주간 채팅 랭킹
+        boss: parsed.boss || {},                  // { 방: { 이름: { end, by, w } } } 보스타이머
         roomUsers: rooms
     };
 }
@@ -187,6 +188,7 @@ var alarms = store.alarms;
 var fondue = store.fondue;
 var fonduePct = store.fonduePct;
 var chatRank = store.chatRank;
+var boss = store.boss;
 
 /** 이 방에서 기록 없는 사람이 시작하는 재련값 (/전부_ 로 정한다, 기본 0 — 2026-11-23 전엔 1) */
 function roomStart(room) {
@@ -216,6 +218,7 @@ function saveData() {
     out.fondue = fondue;
     out.fonduePct = fonduePct;
     out.chatRank = chatRank;
+    out.boss = boss;
     chatDirty = false;
     chatSavedAt = new Date().getTime();
     try { __TOMATO_DATA__ = out; } catch (e) {}       // 파일 저장이 막혀도 메모리에는 유지
@@ -796,7 +799,7 @@ function handleSetAll(room, raw, sender) {
 // 명령어 쪽엔 "_" 를 못 쓰지만(첫 "_" 에서 끊는다) 할말 쪽 "_"·줄바꿈은 그대로 남는다.
 // ※ "/삭제"(관리자 재련값 초기화)와 헷갈리지 않게 지우기는 꼭 "/삭제_" 로 받는다.
 // ※ 봇이 이미 쓰는 말(재련가즈아·/랭킹 등)은 등록을 거절한다 — 등록해도 절대 응답할 수 없어서.
-var RESERVED = ["재련가즈아", "제련가즈아", "/재련가즈아", "/제련가즈아", "/랭킹", "/제련", "/확률", "/초기화", "/삭제", "/리스트"];
+var RESERVED = ["재련가즈아", "제련가즈아", "/재련가즈아", "/제련가즈아", "/랭킹", "/제련", "/확률", "/초기화", "/삭제", "/리스트", "/보스타이머"];
 
 // 고정 응답 — 폰 파일(등록분)과 달리 코드에 있어서 앱을 지우거나 폰을 바꿔도 남는다.
 // 메시지 전체가 정확히 일치할 때만(앞뒤 공백만 무시) 답한다. 같은 이름은 /등록_ 으로 못 넣는다.
@@ -1324,6 +1327,11 @@ var MANUAL_TEXT = [
     "/고정알림 22시50분 할말 — 요일마다 알려줘요 (월수금·매일 등, 지울 때까지 남아요)",
     "/알림목록 — 이 방 알림 보기",
     "/알림삭제 번호 — 알림 지우기 (/알림삭제 전부)",
+    "",
+    "👹 보스타이머 (누구나)",
+    "/이름 시간 — 예) /바포 2시간10분 · /바포 130분 · /바포 2:10",
+    "출현 5분 전·2분 전에 [보스] 알림 (이름은 부르는 대로)",
+    "/이름 — 남은 시간 · /이름 취소 — 끄기 · /보스타이머 — 목록",
     "",
     "🎲 놀이 (누구나)",
     "/탐지 할말 — 거짓말 탐지기 (참·거짓·중립)",
@@ -2674,6 +2682,7 @@ function handleAlarm(room, raw, uKey) {
 /** 시계 한 번 — 때가 된 알림을 보낸다. 시험에서도 직접 부른다 */
 function alarmTick(now) {
     alarmLastTick = now;
+    try { bossTick(now); } catch (e) { bossLastErr = "시계 오류: " + e; }   // 보스타이머 5분·2분 전
     try { chatWeeklyTick(now); } catch (e) {}                                                   // 월요일 10시 지난주 떠든 사람
     if (chatDirty && now - chatSavedAt >= CHAT_SAVE_MS) { try { saveData(); } catch (e) {} }   // 밀린 채팅 랭킹 저장
     var changed = false;
@@ -3085,6 +3094,142 @@ function chatWeeklyTick(now) {
     }
 }
 
+// ═══════════════ 보스타이머 (2026-12-14 사용자 — 루나봇 것을 옮김, 토마토 방) ═══════════════
+// 루나봇과 같은 코드다. 데이터는 이 봇 파일(tomato_Database.json)의 boss 에 방별로 따로 — 루나 방 타이머와 섞이지 않는다.
+// "/이름 시간" → [보스타이머] 시작. 이름은 친 그대로 쓴다(사람마다 부르는 이름·줄임말이 달라서 — 사용자).
+// 시간은 지금부터 남은 시간: 2시간10분 · 2시간 10분 · 2시간 · 130분 · 2:10 · 130(분). 3분 ~ 48시간.
+// 끝나기 5분 전·2분 전에 "[보스] 이름 출현 5분전" / "[보스] 이름 출현 2분전" 을 방에 보낸다(알림 시계 bossTick).
+// 시계가 늦어 두 차례가 다 지났으면 가까운 것(2분전)만 보낸다. 못 보내면 다음 시계에 다시.
+// 타이머가 10~20개일 수 있어(사용자) 한 시계(20초)에 걸린 알림은 한 메시지로 묶는다 — 줄마다 "[보스] 이름 출현 N분전".
+// 같은 이름을 다시 치면 새 시간으로, "/이름 0"·"/이름 취소" 로 끄고, "/이름" 만 치면 남은 시간, "/보스타이머" = 이 방 목록.
+// 이름이 자유라 봇 명령과 같은 이름(BOSS_SKIP — 첫 낱말)은 보스로 보지 않고, 응답 맨 끝(등록 명령어 다음)에서 본다.
+// 누구나, 방마다 30개. 데이터 파일 boss = { 방: { 이름: { end(ms), by, w: [보낸 분…] } } }
+var BOSS_MAX = 30, BOSS_MIN_MIN = 3, BOSS_MAX_MIN = 48 * 60;
+var BOSS_WARN = [5, 2];                    // 큰 것부터
+var BOSS_LIST_CMD = "/보스타이머";
+var BOSS_SKIP = ["등록", "삭제", "리스트", "알림", "고정알림", "알림목록", "알림삭제", "로또", "탐지", "전생", "닉네임", "닉변감지",
+    "경험치", "카드", "메뉴얼", "매뉴얼", "랭킹", "제련", "확률", "확률업", "초기화", "지정", "전부", "조용히해", "조용히해제",
+    "퐁듀", "퐁듀부적", "재련가즈아", "제련가즈아", "토마토업데이트", "토마토로더", "토마토가져오기", "루나업데이트", "루나로더", "루나가져오기", "내정보", "클로드", "클로드토큰",
+    "감지", "보스타이머", "카앙", "카앙부적"];
+var BOSS_TIME_RE = /^(.+?)\s+(?:(\d+)\s*시간\s*(?:(\d+)\s*분)?|(\d+)\s*분|(\d+)\s*:\s*(\d{1,2})|(\d+))$/;
+var bossLastErr = "";
+
+function bossSkipName(name) {
+    var w = String(name).split(/[\s_]/)[0];
+    return BOSS_SKIP.indexOf(w) !== -1;
+}
+
+/** 130분 → "2시간 10분" */
+function bossLeftText(ms) {
+    var m = Math.max(0, Math.ceil(ms / 60000));
+    var h = Math.floor(m / 60), mm = m % 60;
+    if (!h) return mm + "분";
+    return h + "시간" + (mm ? " " + mm + "분" : "");
+}
+
+function bossCount(list) {
+    var n = 0;
+    for (var k in list) if (list.hasOwnProperty(k)) n++;
+    return n;
+}
+
+function bossListText(room, now) {
+    var list = boss[room] || {}, arr = [];
+    for (var k in list) {
+        if (list.hasOwnProperty(k) && list[k].end > now) arr.push([k, list[k].end]);
+    }
+    if (!arr.length) return "[보스타이머] 지금 도는 타이머가 없어요.\n/이름 시간 — 예) /바포 2시간10분";
+    arr.sort(function (a, b) { return a[1] - b[1]; });
+    var lines = ["[보스타이머] " + arr.length + "개"];
+    for (var i = 0; i < arr.length; i++) {
+        lines.push("• " + arr[i][0] + " — " + bossLeftText(arr[i][1] - now) + " 남음 (" + kstHM(arr[i][1]) + ")");
+    }
+    return lines.join("\n");
+}
+
+/** 보스타이머 명령이면 답장 문구, 아니면 null */
+function handleBoss(room, raw, uName, now) {
+    if (raw === BOSS_LIST_CMD) return bossListText(room, now);
+    if (raw.charAt(0) !== "/") return null;
+    var body = raw.substring(1).replace(/^\s+|\s+$/g, "");
+    if (!body) return null;
+    var list = boss[room] || {};
+    var name, m = body.match(/^(.+?)\s+(취소|끄기)$/);
+    if (m) {
+        name = m[1].replace(/\s+$/, "");
+        if (!list.hasOwnProperty(name)) return null;
+        delete list[name];
+        saveData();
+        return "[보스타이머] " + name + " 타이머를 껐어요.";
+    }
+    m = body.match(BOSS_TIME_RE);
+    if (m) {
+        name = m[1].replace(/\s+$/, "");
+        if (bossSkipName(name)) return null;
+        var min;
+        if (m[2] !== undefined && m[2] !== "") min = Number(m[2]) * 60 + Number(m[3] || 0);
+        else if (m[4]) min = Number(m[4]);
+        else if (m[5]) min = Number(m[5]) * 60 + Number(m[6]);
+        else min = Number(m[7]);
+        if (min === 0) {
+            if (!list.hasOwnProperty(name)) return null;
+            delete list[name];
+            saveData();
+            return "[보스타이머] " + name + " 타이머를 껐어요.";
+        }
+        if (min < BOSS_MIN_MIN) return "[보스타이머] " + BOSS_MIN_MIN + "분 이상으로 입력해 주세요.";
+        if (min > BOSS_MAX_MIN) return "[보스타이머] " + (BOSS_MAX_MIN / 60) + "시간까지만 돼요.";
+        if (!list.hasOwnProperty(name) && bossCount(list) >= BOSS_MAX) return "[보스타이머] 이 방은 " + BOSS_MAX + "개까지예요. /이름 취소 로 먼저 지워 주세요.";
+        var end = now + min * 60000, sent = [];
+        for (var i = 0; i < BOSS_WARN.length; i++) if (min <= BOSS_WARN[i]) sent.push(BOSS_WARN[i]);   // 이미 지난 차례
+        var again = list.hasOwnProperty(name);
+        list[name] = { end: end, by: String(uName), w: sent };
+        boss[room] = list;
+        saveData();
+        var warns = [];
+        for (var j = 0; j < BOSS_WARN.length; j++) if (sent.indexOf(BOSS_WARN[j]) === -1) warns.push(BOSS_WARN[j] + "분 전");
+        return "[보스타이머] " + name + " — " + bossLeftText(min * 60000) + " 뒤 출현 (" + kstHM(end) + ")" + (again ? " · 새 시간으로" : "") +
+            "\n" + warns.join("·") + "에 알려드릴게요";
+    }
+    if (list.hasOwnProperty(body) && list[body].end > now) {
+        return "[보스타이머] " + body + " 출현까지 " + bossLeftText(list[body].end - now) + " (" + kstHM(list[body].end) + ")";
+    }
+    return null;
+}
+
+/** 알림 시계가 부른다 — 5분 전·2분 전 알림, 끝난 타이머 정리.
+ *  타이머가 10~20개일 수 있어서(사용자) 한 시계에 걸린 알림은 방마다 한 메시지로 묶어 보낸다 (끝나는 시각 순) */
+function bossTick(now) {
+    var changed = false;
+    for (var room in boss) {
+        if (!boss.hasOwnProperty(room)) continue;
+        var list = boss[room], due = [];
+        for (var name in list) {
+            if (!list.hasOwnProperty(name)) continue;
+            var b = list[name];
+            if (!b || !(b.end > now)) { delete list[name]; changed = true; continue; }
+            if (!b.w) b.w = [];
+            var d = 0;
+            for (var i = 0; i < BOSS_WARN.length; i++) {
+                if (b.end - now <= BOSS_WARN[i] * 60000 && b.w.indexOf(BOSS_WARN[i]) === -1) d = BOSS_WARN[i];   // 가장 가까운 차례
+            }
+            if (d) due.push([name, d, b]);
+        }
+        if (!due.length) continue;
+        due.sort(function (x, y) { return x[2].end - y[2].end; });
+        var lines = [];
+        for (var k = 0; k < due.length; k++) lines.push("[보스] " + due[k][0] + " 출현 " + due[k][1] + "분전");
+        if (!askSend(room, lines.join("\n"))) { bossLastErr = "보내기 실패 " + kstHM(now); continue; }   // 다음 시계에 다시
+        bossLastErr = "";
+        for (var q = 0; q < due.length; q++) {
+            var bw = due[q][2].w;
+            for (var j = 0; j < BOSS_WARN.length; j++) if (BOSS_WARN[j] >= due[q][1] && bw.indexOf(BOSS_WARN[j]) === -1) bw.push(BOSS_WARN[j]);
+        }
+        changed = true;
+    }
+    if (changed) { try { saveData(); } catch (e) {} }
+}
+
 function response(room, msg, sender, isGroupChat, replier, who) {
     try {
         if (ROOMS.indexOf(room) === -1) return;
@@ -3348,6 +3493,10 @@ function response(room, msg, sender, isGroupChat, replier, who) {
         // ── 등록된 명령어 응답 (메시지 전체가 일치할 때) ──
         var rc = custom[room];
         if (rc && rc.hasOwnProperty(raw)) return replier.reply(rc[raw]);
+
+        // ── 보스타이머 (누구나, 2026-12-14) — "/이름 시간". 이름이 자유라 다른 명령을 다 본 뒤에 ──
+        var bossReply = handleBoss(room, raw, uName, new Date().getTime());
+        if (bossReply !== null) return replier.reply(bossReply);
 
         // ── 몬스터 카드 옵션 (메시지가 몬스터 이름이면, 맨 마지막) ──
         var cardReply = handleCard(raw);
