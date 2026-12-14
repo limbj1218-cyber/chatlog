@@ -46,7 +46,7 @@
  */
 export default function lunaBody(__ROOMS__, __ADMINS__, __PLAT__) {
 var scriptName = "루나봇";
-var BOT_VER = "1214-1s9";
+var BOT_VER = "1214-2s9";
 
 // ─────────────── 설정 (여기만 고치면 됨) ───────────────
 var ROOMS = ["루나"];
@@ -1311,7 +1311,7 @@ var MANUAL_TEXT = [
     "👹 보스타이머 (누구나)",
     "/이름 시간 — 예) /바포 2시간10분 · /바포 130분 · /바포 2:10",
     "출현 5분 전·2분 전에 [보스] 알림 (이름은 부르는 대로)",
-    "/이름 — 남은 시간 · /이름 취소 — 끄기 · /보스타이머 — 목록",
+    "/이름 — 남은 시간 · /이름 삭제 — 타이머 지우기 · /보스타이머 — 목록",
     "",
     "🎲 놀이 (누구나)",
     "/탐지 할말 — 거짓말 탐지기 (참·거짓·중립)",
@@ -2979,7 +2979,7 @@ function chatRankText(room, uKey, now) {
 // 끝나기 5분 전·2분 전에 "[보스] 이름 출현 5분전" / "[보스] 이름 출현 2분전" 을 방에 보낸다(알림 시계 bossTick).
 // 시계가 늦어 두 차례가 다 지났으면 가까운 것(2분전)만 보낸다. 못 보내면 다음 시계에 다시.
 // 타이머가 10~20개일 수 있어(사용자) 한 시계(20초)에 걸린 알림은 한 메시지로 묶는다 — 줄마다 "[보스] 이름 출현 N분전".
-// 같은 이름을 다시 치면 새 시간으로, "/이름 0"·"/이름 취소" 로 끄고, "/이름" 만 치면 남은 시간, "/보스타이머" = 이 방 목록.
+// 같은 이름을 다시 치면 새 시간으로, "/이름 삭제"·"/이름 취소"·"/이름 0" 으로 끄고, "/이름" 만 치면 남은 시간, "/보스타이머" = 이 방 목록.
 // 이름이 자유라 봇 명령과 같은 이름(BOSS_SKIP — 첫 낱말)은 보스로 보지 않고, 응답 맨 끝(등록 명령어 다음)에서 본다.
 // 누구나, 방마다 30개. 데이터 파일 boss = { 방: { 이름: { end(ms), by, w: [보낸 분…] } } }
 var BOSS_MAX = 30, BOSS_MIN_MIN = 3, BOSS_MAX_MIN = 48 * 60;
@@ -3032,13 +3032,13 @@ function handleBoss(room, raw, uName, now) {
     var body = raw.substring(1).replace(/^\s+|\s+$/g, "");
     if (!body) return null;
     var list = boss[room] || {};
-    var name, m = body.match(/^(.+?)\s+(취소|끄기)$/);
+    var name, m = body.match(/^(.+?)\s+(삭제|취소|끄기)$/);   // /바포 삭제 (2026-12-14 사용자)
     if (m) {
         name = m[1].replace(/\s+$/, "");
         if (!list.hasOwnProperty(name)) return null;
         delete list[name];
         saveData();
-        return "[보스타이머] " + name + " 타이머를 껐어요.";
+        return "[보스타이머] " + name + " 타이머를 삭제했어요.";
     }
     m = body.match(BOSS_TIME_RE);
     if (m) {
@@ -3053,11 +3053,11 @@ function handleBoss(room, raw, uName, now) {
             if (!list.hasOwnProperty(name)) return null;
             delete list[name];
             saveData();
-            return "[보스타이머] " + name + " 타이머를 껐어요.";
+            return "[보스타이머] " + name + " 타이머를 삭제했어요.";
         }
         if (min < BOSS_MIN_MIN) return "[보스타이머] " + BOSS_MIN_MIN + "분 이상으로 입력해 주세요.";
         if (min > BOSS_MAX_MIN) return "[보스타이머] " + (BOSS_MAX_MIN / 60) + "시간까지만 돼요.";
-        if (!list.hasOwnProperty(name) && bossCount(list) >= BOSS_MAX) return "[보스타이머] 이 방은 " + BOSS_MAX + "개까지예요. /이름 취소 로 먼저 지워 주세요.";
+        if (!list.hasOwnProperty(name) && bossCount(list) >= BOSS_MAX) return "[보스타이머] 이 방은 " + BOSS_MAX + "개까지예요. /이름 삭제 로 먼저 지워 주세요.";
         var end = now + min * 60000, sent = [];
         for (var i = 0; i < BOSS_WARN.length; i++) if (min <= BOSS_WARN[i]) sent.push(BOSS_WARN[i]);   // 이미 지난 차례
         var again = list.hasOwnProperty(name);
